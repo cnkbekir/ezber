@@ -1,0 +1,86 @@
+// Uçtan uca deneme: mikrofon yerine bir WAV dosyası çalınır (getUserMedia değiştirilir), gerisi gerçek Tilawa.
+// Kullanım: npm run build && npx wrangler dev --port 8799 --local
+//           node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [çıktı.png] [adres]
+import { readFileSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+const [wav, surah, from, to, waitSec, png, base = 'http://localhost:8799'] = process.argv.slice(2)
+if (!wav || !to) {
+  console.error('kullanım: node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [png] [adres]')
+  process.exit(2)
+}
+
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
+const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, permissions: ['microphone'] })
+const page = await ctx.newPage()
+await page.route('**/__test-audio.wav', (r) => r.fulfill({ body: readFileSync(wav), contentType: 'audio/wav' }))
+await page.addInitScript(
+  ([p]) => {
+    localStorage.setItem('ezber:last', JSON.stringify(p))
+    localStorage.setItem('ezber:debug', '1')
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ac = new AudioContext()
+      const buf = await ac.decodeAudioData(await (await fetch('/__test-audio.wav')).arrayBuffer())
+      const src = ac.createBufferSource()
+      src.buffer = buf
+      const dest = ac.createMediaStreamDestination()
+      src.connect(dest)
+      // Ses, model yüklenip dinleme başlayınca çalınır (betik __startAudio'yu "Bitir" görününce çağırır).
+      window.__startAudio = () => src.start(ac.currentTime + 0.5)
+      return dest.stream
+    }
+  },
+  [{ surah: Number(surah), fromAyah: Number(from), toAyah: Number(to) }],
+)
+const logs = []
+page.on('console', (m) => ['error', 'warning'].includes(m.type()) && logs.push(`${m.type()}: ${m.text().slice(0, 300)}`))
+page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
+
+await page.goto(base, { waitUntil: 'networkidle' })
+const t0 = Date.now()
+await page.getByRole('button', { name: 'Okumaya başla' }).click()
+try {
+  await page.getByRole('button', { name: 'Bitir' }).waitFor({ timeout: 180000 })
+} catch {
+  if (png) await page.screenshot({ path: png, fullPage: true })
+  console.log('BAŞARISIZ:', (await page.locator('main').innerText()).slice(0, 800))
+  console.log(logs.join('\n'))
+  await browser.close()
+  process.exit(1)
+}
+console.log('dinlemeye geçiş', ((Date.now() - t0) / 1000).toFixed(1), 'sn')
+await page.evaluate(() => window.__startAudio())
+await page.waitForTimeout(Number(waitSec) * 1000)
+await page.getByRole('button', { name: 'Bitir' }).click()
+await page.getByRole('button', { name: 'Tekrar oku' }).waitFor({ timeout: 30000 })
+const marks = await page.evaluate(() =>
+  [...document.querySelectorAll('[data-ayah]')].map((a) => ({
+    ayah: a.getAttribute('data-ayah'),
+    words: [...a.querySelectorAll('span.rounded-md')]
+      .map((s) => {
+        const c = s.className
+        if (c.includes('decoration-wavy')) return 'A' // atlandı
+        if (c.includes('text-error')) return 'Y' // yanlış
+        if (c.includes('warning')) return 'E' // eksik (due)
+        if (c.includes('text-highlighted')) return '.'
+        return '_' // okunmadı
+      })
+      .join(''),
+  })),
+)
+for (const m of marks) console.log(`ayet ${m.ayah}: ${m.words}`)
+console.log(
+  'sonuç:',
+  await page.locator('main h2').first().innerText(),
+  '|',
+  await page.locator('main h2 + p').first().innerText(),
+)
+if (png) await page.screenshot({ path: png, fullPage: true })
+if (process.env.EVENTS) {
+  const ev = await page.evaluate(() => window.__ezberEvents ?? [])
+  const { writeFileSync } = await import('node:fs')
+  writeFileSync(process.env.EVENTS, JSON.stringify(ev, null, 1))
+  console.log('olaylar:', ev.length, '→', process.env.EVENTS)
+}
+console.log('konsol:', logs.length ? logs.join('\n') : 'temiz')
+await browser.close()

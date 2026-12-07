@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import type { ProgressState, SurahText, WordMark } from '../lib/progress'
+import { arabicNumber } from '../lib/text'
+
+// Okunmamış kelime aynı genişlikte gizli yer tutucu; okunan açılır, hatalı/atlanan renkli. "Metni göster" yalnız görünümü açar.
+const props = defineProps<{ text: SurahText; progress: ProgressState; reveal: boolean; finished: boolean }>()
+const root = ref<HTMLElement | null>(null)
+
+const rows = computed(() => {
+  const { fromAyah } = props.progress.passage
+  const cur = props.progress.current
+  return props.progress.marks.map((marks, i) => {
+    const ayah = fromAyah + i
+    return {
+      ayah,
+      words: marks.map((mark, w) => ({
+        text: props.text.ayahs[ayah - 1]?.[w] ?? '',
+        mark,
+        current: !props.finished && cur?.ayah === ayah && cur.word === w + 1,
+      })),
+    }
+  })
+})
+
+function wordClass(mark: WordMark, current: boolean): string {
+  const show = props.reveal || props.finished
+  const base = current ? 'ring-2 ring-primary/50 ' : ''
+  switch (mark) {
+    case 'read':
+      return base + 'text-highlighted'
+    case 'wrong':
+      return base + 'text-error bg-error/12'
+    case 'omitted':
+      return base + 'text-error/90 underline decoration-wavy decoration-error decoration-2 underline-offset-[0.4em]'
+    case 'due':
+      return base + (show ? 'text-warning bg-warning/15' : 'text-transparent bg-warning/25 select-none')
+    default:
+      return base + (show ? 'text-dimmed' : 'text-transparent bg-accented/60 select-none')
+  }
+}
+
+// Okunan yeri görünür tut: ayet ekranın dışına çıkınca ortaya kaydır.
+watch(
+  () => props.progress.current?.ayah,
+  async (ayah) => {
+    if (!ayah || props.finished) return
+    await nextTick()
+    const el = root.value?.querySelector<HTMLElement>(`[data-ayah="${ayah}"]`)
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    if (r.top < 120 || r.bottom > window.innerHeight - 80) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  },
+)
+</script>
+
+<template>
+  <div ref="root" dir="rtl" lang="ar" class="quran text-[1.75rem] sm:text-[2.1rem] leading-[2.3] text-justify">
+    <span v-for="row in rows" :key="row.ayah" :data-ayah="row.ayah">
+      <template v-for="(w, i) in row.words" :key="i">
+        <span class="rounded-md px-1 transition-colors duration-300" :class="wordClass(w.mark, w.current)">{{ w.text }}</span
+        >{{ ' ' }}
+      </template>
+      <span class="inline-block text-primary/80 text-[0.8em] mx-1 select-none" aria-label="ayet sonu"
+        >﴿{{ arabicNumber(row.ayah) }}﴾</span
+      >{{ ' ' }}
+    </span>
+  </div>
+</template>

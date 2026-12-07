@@ -1,0 +1,29 @@
+@import 'tailwindcss';
+@import '@nuxt/ui';
+@import '@fontsource-variable/inter';
+@import '@fontsource/amiri-quran/arabic-400.css';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-quran: 'Amiri Quran', 'Amiri', 'Scheherazade New', serif;
+}
+
+:root {
+  --ui-radius: 0.5rem;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background:
+    radial-gradient(60rem 30rem at 50% -10rem, color-mix(in oklab, var(--ui-primary) 12%, transparent), transparent), var(--ui-bg);
+  min-height: 100dvh;
+}
+
+.quran {
+  font-family: var(--font-quran);
+  font-feature-settings: 'calt', 'liga';
+  word-spacing: 0.08em;
+}

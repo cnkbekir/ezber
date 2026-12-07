@@ -1,0 +1,20 @@
+// Son seçim ve geçmiş, tarayıcı depolamasında. Depolama engelliyse (gizli mod, çerez engeli) getter SecurityError
+// fırlatabilir: sessizce bellekte kalır.
+import { useStorage } from '@vueuse/core'
+import type { Passage } from './progress'
+
+export interface HistoryEntry extends Passage {
+  at: number
+  score: number
+  mistakes: number
+}
+
+const opts = { onError: () => {} }
+
+export const lastPassage = useStorage<Passage>('ezber:last', { surah: 1, fromAyah: 1, toAyah: 7 }, undefined, opts)
+export const history = useStorage<HistoryEntry[]>('ezber:history', [], undefined, opts)
+
+export function remember(entry: HistoryEntry) {
+  const same = (h: Passage) => h.surah === entry.surah && h.fromAyah === entry.fromAyah && h.toAyah === entry.toAyah
+  history.value = [entry, ...history.value.filter((h) => !same(h))].slice(0, 8)
+}

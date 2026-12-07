@@ -1,0 +1,281 @@
+// Tilawa olaylarından okuma ilerlemesi ve hata işaretleri. Saf modül: Tilawa'yı import etmez, Vue'suz test edilir
+// (progress.test.ts). Olayların anlamı: node_modules/@tilawa/core/dist/engine/events.d.ts.
+// - position.observed[0].word: en son okunan kelime; span.start: o koşunun (kesintisiz okumanın) başladığı kelime.
+// - position.withdrawn (2.1): okuyucu bildirilen yerden başka bir ayetten başlayınca, önceden açılmış ama aslında okunmamış
+//   kelimeler; yeniden gizlenir.
+// - checker: `confirmed` gösterilir; `suspected` + `due` (2.1) eksik kelimenin "borç" olarak erken gösterimidir, `resolved`
+//   ya da `uncertain` gelirse geri alınır. WordRef 1 tabanlıdır.
+
+export type WordMark = 'hidden' | 'read' | 'wrong' | 'omitted' | 'due'
+export interface Passage {
+  surah: number
+  fromAyah: number
+  toAyah: number
+}
+export interface WordRef {
+  surah: number
+  ayah: number
+  word: number
+}
+/** public/text/<sure>.json (scripts/build-surah-text.ts): kelimeler Tilawa referansının kendi dizisidir. */
+export interface SurahText {
+  surah: number
+  ayahs: string[][]
+}
+export type MistakeKind = 'wrong' | 'omitted' | 'added' | 'skipped'
+export interface Mistake {
+  id: string
+  kind: MistakeKind
+  at: WordRef
+  expected?: string
+  observed?: string
+}
+export interface ProgressState {
+  passage: Passage
+  /** [ayah - fromAyah][word - 1] */
+  marks: WordMark[][]
+  tracking: 'waiting' | 'following' | 'lost'
+  /** Onaylanmış ve düzeltilmemiş hatalar, geliş sırasıyla. */
+  mistakes: Mistake[]
+  /** Henüz onaylanmamış ama okuyucunun geçtiği eksikler (due); id → işaretten önceki durum. */
+  owed: Record<string, { mistake: Mistake; before: WordMark[] }>
+  /** En ileri kilitli konumun düz indeksi (ayetler uç uca). */
+  last: number | null
+  /** Son kilitli kelime (ekranı ona kaydırmak için). */
+  current: WordRef | null
+  /** İleri sıçramalarda atlanan aralıklar [ilk, son] (düz indeks). */
+  gaps: [number, number][]
+}
+
+interface Candidate {
+  word: WordRef
+  span?: { start: WordRef }
+}
+export type TilawaEventLike =
+  | {
+      type: 'position'
+      state: 'acquiring' | 'locked' | 'ambiguous' | 'lost'
+      observed: Candidate[]
+      withdrawn?: WordRef[]
+    }
+  | {
+      type: 'checker'
+      id: string
+      state: 'suspected' | 'confirmed' | 'resolved' | 'uncertain'
+      errorClass: string
+      location: WordRef
+      expected?: string
+      observed?: string
+      due?: true
+    }
+  | { type: string }
+
+const KIND: Record<string, MistakeKind> = {
+  wrong_word: 'wrong',
+  omitted_word: 'omitted',
+  added_word: 'added',
+  skipped_passage: 'skipped',
+}
+/** Bu kadar kelimeye kadar boşluk "motor bir kelimeyi kaçırdı" sayılıp okundu açılır; büyüğü atlanan aralıktır. */
+const JUMP_MIN_WORDS = 2
+const MARK: Partial<Record<MistakeKind, WordMark>> = { wrong: 'wrong', omitted: 'omitted', skipped: 'omitted' }
+
+export function defaultRange(ayahCount: number): { fromAyah: 1; toAyah: number } {
+  return { fromAyah: 1, toAyah: Math.min(10, ayahCount) }
+}
+
+export function createProgress(passage: Passage, wordCounts: number[]): ProgressState {
+  return {
+    passage,
+    marks: wordCounts.map((n) => Array.from({ length: n }, () => 'hidden' as WordMark)),
+    tracking: 'waiting',
+    mistakes: [],
+    owed: {},
+    last: null,
+    current: null,
+    gaps: [],
+  }
+}
+
+function indexOf(state: ProgressState, ref: WordRef | undefined): number | null {
+  if (!ref) return null
+  const { surah, fromAyah, toAyah } = state.passage
+  if (ref.surah !== surah || ref.ayah < fromAyah || ref.ayah > toAyah) return null
+  const a = ref.ayah - fromAyah
+  const w = ref.word - 1
+  if (w < 0 || w >= (state.marks[a]?.length ?? 0)) return null
+  let n = w
+  for (let i = 0; i < a; i++) n += state.marks[i]!.length
+  return n
+}
+
+const total = (state: ProgressState) => state.marks.reduce((n, row) => n + row.length, 0)
+
+function getFlat(marks: WordMark[][], from: number, to: number): WordMark[] {
+  return marks.flat().slice(from, to + 1)
+}
+
+/** marks'ı yerinde değiştirir; `only` verilirse yalnız o işaretteki kelimeler değişir. */
+function setFlat(marks: WordMark[][], from: number, to: number, mark: WordMark | WordMark[], only?: WordMark) {
+  let n = 0
+  for (const row of marks) {
+    for (let w = 0; w < row.length; w++, n++) {
+      if (n < from || n > to || (only && row[w] !== only)) continue
+      row[w] = Array.isArray(mark) ? mark[n - from]! : mark
+    }
+  }
+}
+
+const cloneMarks = (marks: WordMark[][]) => marks.map((row) => row.slice())
+
+/** Hatanın işaretlediği aralık: atlanan pasajda sıçrama boşluğu, diğerlerinde tek kelime. */
+function markedRange(state: ProgressState, m: Mistake): [number, number] | null {
+  const i = indexOf(state, m.at)
+  if (i === null || !MARK[m.kind]) return null
+  if (m.kind !== 'skipped') return [i, i]
+  // Atlama, konumunda ya da hemen ardından başlayan sıçrama boşluğunun sonuna kadar sürer. Ayetler aynı kelimeyle
+  // başlayabildiği için motor atlanan ayetin ilk kelimelerine kilitlenip sonra sıçrayabilir (Mülk 2 ve 3 "ٱلَّذِى").
+  const gap = state.gaps.find(([a]) => a >= i && a - i <= JUMP_MIN_WORDS + 2)
+  if (!gap) return [i, i]
+  let end = gap[1]
+  // Boşluk sonraki bir ayetin ilk kelimelerinde bitiyorsa o kelimeler sıçranılan ayete aittir: önceki ayetin sonunda kes.
+  let ayahStart = 0
+  for (const row of state.marks) {
+    if (ayahStart > i && end >= ayahStart && end - ayahStart < JUMP_MIN_WORDS) {
+      end = ayahStart - 1
+      break
+    }
+    ayahStart += row.length
+  }
+  return [i, end]
+}
+
+/** Atlama aralığı ayet başında kesildiyse boşluğun geri kalanı (sıçranılan ayetin ilk kelimeleri) okunmuştur. */
+function revealGapRest(state: ProgressState, marks: WordMark[][], m: Mistake, end: number) {
+  const i = indexOf(state, m.at)
+  const gap = i === null ? undefined : state.gaps.find(([a]) => a >= i && a - i <= JUMP_MIN_WORDS + 2)
+  if (gap && gap[1] > end) setFlat(marks, end + 1, gap[1], 'read', 'hidden')
+}
+
+function toMistake(e: Extract<TilawaEventLike, { type: 'checker' }>, kind: MistakeKind): Mistake {
+  const m: Mistake = { id: e.id, kind, at: e.location }
+  if (e.expected !== undefined) m.expected = e.expected
+  if (e.observed !== undefined) m.observed = e.observed
+  return m
+}
+
+function applyPosition(state: ProgressState, event: Extract<TilawaEventLike, { type: 'position' }>): ProgressState {
+  if (event.state === 'lost' || event.state === 'ambiguous') {
+    return state.tracking === 'lost' ? state : { ...state, tracking: 'lost' }
+  }
+  if (event.state !== 'locked') return state
+  const top = event.observed[0]
+  const word = indexOf(state, top?.word)
+  if (word === null) return { ...state, tracking: 'following' }
+  const start = Math.min(indexOf(state, top?.span?.start) ?? word, word)
+  const prev = state.last ?? -1
+  const marks = cloneMarks(state.marks)
+  let gaps = state.gaps
+  // Koşunun başı önceki konuma yakınsa aradaki kelimeleri de aç (motor kısa kelimeyi kaçırmış olabilir); uzaksa aralık
+  // atlanmıştır: gizli kalır, skipped_passage onaylanınca işaretlenir. İlk kilitte "önceki konum" pasajın başının öncesidir.
+  let from = start
+  if (start > prev) {
+    if (start - prev - 1 <= JUMP_MIN_WORDS) from = prev + 1
+    else gaps = [...gaps, [prev + 1, start - 1]]
+  }
+  setFlat(marks, from, word, 'read', 'hidden')
+  // 2.1 declaredMove: önce açılan ama okunmamış kelimeler yeniden gizlenir (hata işaretlerine dokunulmaz).
+  let last = Math.max(word, prev)
+  if (event.withdrawn?.length) {
+    for (const ref of event.withdrawn) {
+      const i = indexOf(state, ref)
+      if (i !== null) setFlat(marks, i, i, 'hidden', 'read')
+    }
+    // İlerleme artık okuyucunun gerçekten okuduğu koşudan sayılır; geri çekilen bölümdeki eski boşluklar geçersiz.
+    last = word
+    gaps = gaps.filter(([a]) => a >= start)
+  }
+  return { ...state, marks, tracking: 'following', last, current: top!.word, gaps }
+}
+
+function applyChecker(state: ProgressState, event: Extract<TilawaEventLike, { type: 'checker' }>): ProgressState {
+  const kind = KIND[event.errorClass]
+  if (!kind || indexOf(state, event.location) === null) return state
+  const owed = state.owed[event.id]
+
+  if (event.state === 'suspected') {
+    if (!event.due || owed || (kind !== 'omitted' && kind !== 'skipped')) return state
+    const mistake = toMistake(event, kind)
+    const range = markedRange(state, mistake)
+    if (!range) return state
+    const marks = cloneMarks(state.marks)
+    const before = getFlat(marks, range[0], range[1])
+    setFlat(marks, range[0], range[1], 'due')
+    return { ...state, marks, owed: { ...state.owed, [event.id]: { mistake, before } } }
+  }
+
+  // Borç kaydını kapat: onayda omitted olur, düzeltme/belirsizlikte işaretten önceki duruma döner
+  // (düzeltmede kelime okunmuştur).
+  let next = state
+  if (owed) {
+    const rest = { ...state.owed }
+    delete rest[event.id]
+    const marks = cloneMarks(state.marks)
+    const range = markedRange(state, owed.mistake)
+    if (range) {
+      if (event.state === 'resolved') setFlat(marks, range[0], range[1], 'read', 'due')
+      else if (event.state === 'uncertain') setFlat(marks, range[0], range[1], owed.before)
+    }
+    next = { ...state, marks, owed: rest }
+  }
+
+  if (event.state === 'confirmed') {
+    if (next.mistakes.some((m) => m.id === event.id)) return next
+    const mistake = toMistake(event, kind)
+    const marks = cloneMarks(next.marks)
+    const range = markedRange(next, mistake)
+    if (range) {
+      setFlat(marks, range[0], range[1], MARK[kind]!)
+      if (kind === 'skipped') revealGapRest(next, marks, mistake, range[1])
+    }
+    return { ...next, marks, mistakes: [...next.mistakes, mistake] }
+  }
+  if (event.state === 'resolved') {
+    const prev = next.mistakes.find((m) => m.id === event.id)
+    if (!prev) return next
+    const marks = cloneMarks(next.marks)
+    const range = markedRange(next, prev)
+    if (range) setFlat(marks, range[0], range[1], 'read')
+    return { ...next, marks, mistakes: next.mistakes.filter((m) => m.id !== event.id) }
+  }
+  return next
+}
+
+export function applyEvent(state: ProgressState, event: TilawaEventLike): ProgressState {
+  if (event.type === 'position' && 'observed' in event) return applyPosition(state, event)
+  if (event.type === 'checker' && 'location' in event) return applyChecker(state, event)
+  return state
+}
+
+export interface Summary {
+  total: number
+  read: number
+  unread: number
+  mistakes: number
+  /** 0-100: okunan ve hatasız kelimelerin oranı. */
+  score: number
+}
+
+export function summarize(state: ProgressState): Summary {
+  const flat = state.marks.flat()
+  const count = (m: WordMark) => flat.filter((x) => x === m).length
+  const n = total(state)
+  const read = count('read')
+  return {
+    total: n,
+    read,
+    unread: count('hidden'),
+    mistakes: state.mistakes.length,
+    score: n ? Math.round((read / n) * 100) : 0,
+  }
+}
