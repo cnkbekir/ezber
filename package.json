@@ -17,7 +17,7 @@
     "@fontsource/amiri-quran": "^5.3.1",
     "@iconify-json/lucide": "^1.2.165",
     "@nuxt/ui": "^4.13.1",
-    "@tilawa/core": "2.1.0",
+    "@tilawa/core": "2.5.1",
     "@vueuse/core": "^15.1.0",
     "onnxruntime-web": "1.30.0",
     "tailwindcss": "^4.3.5",

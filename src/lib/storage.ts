@@ -12,6 +12,8 @@ export interface HistoryEntry extends Passage {
 const opts = { onError: () => {} }
 
 export const lastPassage = useStorage<Passage>('ezber:last', { surah: 1, fromAyah: 1, toAyah: 7 }, undefined, opts)
+/** Telaffuz Modu: hareke, harf, şedde, med ve tecvid notları. Varsayılan kapalı. */
+export const pronunciation = useStorage<boolean>('ezber:pronunciation', false, undefined, opts)
 export const history = useStorage<HistoryEntry[]>('ezber:history', [], undefined, opts)
 
 export function remember(entry: HistoryEntry) {

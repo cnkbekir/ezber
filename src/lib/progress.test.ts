@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 import { applyEvent, createProgress, defaultRange, summarize } from './progress'
 import type { ProgressState, TilawaEventLike } from './progress'
+import { noteDetail, noteLabel } from './pronunciation'
 import { detectSupport } from './support'
 import { SURAHS } from './surahs'
 
@@ -144,7 +145,7 @@ describe('hatalar', () => {
     expect(
       run(start, { ...chk('e7', 'confirmed', 'wrong_word', 1, 1), location: { surah: 2, ayah: 1, word: 1 } } as TilawaEventLike),
     ).toEqual(start)
-    expect(run(start, chk('e8', 'confirmed', 'short_vowel', 1, 1))).toEqual(start)
+    expect(run(start, chk('e8', 'confirmed', 'bilinmeyen_sinif', 1, 1))).toEqual(start)
     expect(run(start, chk('e5', 'suspected', 'wrong_word', 1, 1, { due: true }))).toEqual(start) // due yalnız eksikler için
     const twice = run(start, chk('e9', 'confirmed', 'wrong_word', 1, 1), chk('e9', 'confirmed', 'wrong_word', 1, 1))
     expect(twice.mistakes).toHaveLength(1)
@@ -242,7 +243,7 @@ describe('atlanan pasaj', () => {
 
 test('özet', () => {
   const s = run(two(), run_(1, 9, 1, 1), chk('e', 'confirmed', 'wrong_word', 1, 5))
-  expect(summarize(s)).toEqual({ total: 20, read: 8, unread: 11, mistakes: 1, score: 40 })
+  expect(summarize(s)).toEqual({ total: 20, read: 8, unread: 11, mistakes: 1, notes: 0, score: 40 })
 })
 
 test('sure listesi', () => {
@@ -266,5 +267,57 @@ test('tarayıcı desteği', () => {
   expect(detectSupport({ ...fake, isSecureContext: false } as typeof globalThis)).toEqual({
     ok: false,
     missing: ['isSecureContext'],
+  })
+})
+
+describe('telaffuz notları', () => {
+  const read = () => run(two(), run_(1, 5, 1, 1))
+  test('onaylanan not kelimeyi işaretler, skor ve hata sayısı değişmez', () => {
+    const s = run(read(), chk('p1', 'confirmed', 'short_vowel', 1, 2, { expected: 'ءalHamdu', observed: 'ءalHamda' }))
+    expect(s.marks[0]![1]).toBe('pron')
+    expect(s.mistakes).toEqual([])
+    expect(summarize(s)).toMatchObject({ read: 5, mistakes: 0, notes: 1 })
+    expect(summarize(s).score).toBe(summarize(read()).score)
+  })
+  test('şüphe gösterilmez; belirsizlikte ya da düzeltmede not kalkar', () => {
+    expect(run(read(), chk('p1', 'suspected', 'ghunna', 1, 2)).notes).toEqual([])
+    const s = run(read(), chk('p1', 'confirmed', 'ghunna', 1, 2), chk('p1', 'uncertain', 'ghunna', 1, 2))
+    expect(s.notes).toEqual([])
+    expect(s.marks[0]![1]).toBe('read')
+  })
+  test('aynı kelimede iki not: biri kalkınca işaret kalır', () => {
+    const s = run(
+      read(),
+      chk('p1', 'confirmed', 'missing_shadda', 1, 2),
+      chk('p2', 'confirmed', 'tafkheem', 1, 2),
+      chk('p1', 'resolved', 'missing_shadda', 1, 2),
+    )
+    expect(s.notes.map((n) => n.id)).toEqual(['p2'])
+    expect(s.marks[0]![1]).toBe('pron')
+  })
+  test('ezber hatası notun önüne geçer, düzeltilince not işareti geri gelir', () => {
+    const noted = run(read(), chk('p1', 'confirmed', 'qalqalah', 1, 2))
+    const wrong = run(noted, chk('e1', 'confirmed', 'wrong_word', 1, 2))
+    expect(wrong.marks[0]![1]).toBe('wrong')
+    expect(run(wrong, chk('e1', 'resolved', 'wrong_word', 1, 2)).marks[0]![1]).toBe('pron')
+  })
+  test('etiket ve açıklama', () => {
+    const at = ref(1, 2)
+    expect(noteLabel('consonant_sad_sin')).toBe('Harf')
+    expect(noteDetail({ id: 'a', errorClass: 'short_vowel', at, expected: 'lHamdu', observed: 'lHamda' })).toBe(
+      'ötre yerine fetha',
+    )
+    expect(noteDetail({ id: 'b', errorClass: 'short_vowel', at, expected: 'kataba', observed: 'katba' })).toBe('fetha okunmadı')
+    expect(noteDetail({ id: 'c', errorClass: 'consonant_sad_sin', at, expected: 'صirAT', observed: 'سirAT' })).toBe('ص yerine س')
+    expect(noteDetail({ id: 'd', errorClass: 'missing_shadda', at })).toBe('Şedde okunmadı')
+    expect(
+      noteDetail({
+        id: 'e',
+        errorClass: 'madd_natural',
+        at,
+        madd: { held: 2.44, expected: { min: 6, max: 6 }, direction: 'short', rule: 'lazim' },
+      }),
+    ).toBe('Kısa tutuldu: yaklaşık 2.4 hareke, en az 6 olmalı')
+    expect(noteDetail({ id: 'f', errorClass: 'long_vowel', at, expected: 'abc', observed: 'xyz' })).toBe('')
   })
 })

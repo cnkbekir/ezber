@@ -1,5 +1,5 @@
 // Uçtan uca deneme: mikrofon yerine bir WAV dosyası çalınır (getUserMedia değiştirilir), gerisi gerçek Tilawa.
-// Kullanım: npm run build && npx wrangler dev --port 8799 --local
+// PRON=1 Telaffuz Modu'nu açar. Kullanım: npm run build && npx wrangler dev --port 8799 --local
 //           node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [çıktı.png] [adres]
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
@@ -15,8 +15,9 @@ const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, de
 const page = await ctx.newPage()
 await page.route('**/__test-audio.wav', (r) => r.fulfill({ body: readFileSync(wav), contentType: 'audio/wav' }))
 await page.addInitScript(
-  ([p]) => {
+  ([p, pron]) => {
     localStorage.setItem('ezber:last', JSON.stringify(p))
+    if (pron) localStorage.setItem('ezber:pronunciation', 'true')
     localStorage.setItem('ezber:debug', '1')
     navigator.mediaDevices.getUserMedia = async () => {
       const ac = new AudioContext()
@@ -30,7 +31,7 @@ await page.addInitScript(
       return dest.stream
     }
   },
-  [{ surah: Number(surah), fromAyah: Number(from), toAyah: Number(to) }],
+  [{ surah: Number(surah), fromAyah: Number(from), toAyah: Number(to) }, process.env.PRON === '1'],
 )
 const logs = []
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && logs.push(`${m.type()}: ${m.text().slice(0, 300)}`))
@@ -62,6 +63,7 @@ const marks = await page.evaluate(() =>
         if (c.includes('decoration-wavy')) return 'A' // atlandı
         if (c.includes('text-error')) return 'Y' // yanlış
         if (c.includes('warning')) return 'E' // eksik (due)
+        if (c.includes('text-info')) return 'T' // telaffuz notu
         if (c.includes('text-highlighted')) return '.'
         return '_' // okunmadı
       })

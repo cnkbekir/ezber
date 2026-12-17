@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { SURAHS } from '../lib/surahs'
 import { fold, passageLabel } from '../lib/text'
-import { history, lastPassage } from '../lib/storage'
+import { history, lastPassage, pronunciation } from '../lib/storage'
 import type { Passage } from '../lib/progress'
 
 const emit = defineEmits<{ start: [passage: Passage] }>()
@@ -138,6 +138,12 @@ const scoreColor = (s: number) => (s >= 90 ? 'success' : s >= 60 ? 'warning' : '
         />
         <span class="ms-auto text-muted tabular-nums">{{ ayahTotal }} ayet</span>
       </div>
+
+      <USwitch
+        v-model="pronunciation"
+        label="Telaffuz denetimi"
+        description="Hareke, harf, şedde, med ve tecvid notları da gösterilir. Notlar ezber puanını etkilemez."
+      />
 
       <UButton block size="xl" icon="i-lucide-mic" class="py-3.5 text-base font-semibold" @click="submit">
         Okumaya başla

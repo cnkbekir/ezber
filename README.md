@@ -20,8 +20,12 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
 
 ## Nasıl çalışır
 
-- `src/composables/useRecitation.ts`: Tilawa oturumu. Model (`tilawa-v2-lite`, ~25 MB), referans (~8.5 MB) ve ORT WASM (~28 MB)
-  varsayılan olarak `https://tilawa.dev/v2/`'den iner (CORS + CORP açık, sha256 denetimli), Tilawa onları Cache API'de tutar.
+- `src/composables/useRecitation.ts`: Tilawa oturumu. Model (`tilawa-v3-lite`, ~25 MB), referans (~8.5 MB) ve ORT WASM (~28 MB)
+  varsayılan olarak `https://tilawa.dev/v3/`'ten iner (CORS + CORP açık, sha256 denetimli), Tilawa onları Cache API'de tutar.
+  Telemetri kapalıdır (`telemetry: false`). v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner.
+- Telaffuz Modu: kurulum ekranındaki "Telaffuz denetimi" anahtarı (`ezber:pronunciation`, varsayılan kapalı) oturumu
+  `pronunciation: true` ile açar. Hareke, harf, şedde, med ve tecvid olayları `progress.ts`'te `notes`'a yazılır, kelime `pron`
+  işaretlenir, ezber puanı değişmez. Etiket ve açıklamalar `src/lib/pronunciation.ts`.
   iOS için `prepareMicrophone()` tıklama anında, ilk `await`'ten önce çağrılır.
 - `src/lib/progress.ts`: saf modül; Tilawa olaylarından kelime işaretleri (`hidden`, `read`, `wrong`, `omitted`, `due`).
   Kurallar dosyanın başında; 2.1'in `withdrawn` (yanlış başlangıç geri alınır) ve `due` (geçilen eksik erken gösterilir) olayları işlenir.
@@ -37,6 +41,7 @@ Mikrofon yerine WAV çalınır, gerisi gerçek motor:
 npm run build && npx wrangler dev --port 8799 --local
 node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [ekran.png]
 EVENTS=olaylar.json node scripts/e2e-wav.mjs ...   # motor olaylarını da kaydet
+PRON=1 node scripts/e2e-wav.mjs ...                # Telaffuz Modu açık (notlu kelimeler T)
 ```
 
 Tarayıcıda `localStorage.setItem('ezber:debug', '1')` motor olaylarını `window.__ezberEvents`'e yazar.
@@ -44,7 +49,7 @@ Tarayıcıda `localStorage.setItem('ezber:debug', '1')` motor olaylarını `wind
 ## Tilawa sürümü yükseltme
 
 `@tilawa/core` ve `onnxruntime-web` tam sürümle sabit. Yükseltirken `node_modules/@tilawa/core/CHANGELOG.md`'yi oku, ORT sürümünü
-`https://tilawa.dev/v2/manifest.json` `ort` alanıyla eşle, olay şemasındaki değişiklikleri `progress.ts`'e yansıt, `npm test` ve e2e çalıştır.
+`https://tilawa.dev/v3/manifest.json` `ort` alanıyla eşle, olay şemasındaki değişiklikleri `progress.ts`'e yansıt, `npm test` ve e2e çalıştır.
 
 ## Lisanslar
 

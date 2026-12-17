@@ -5,8 +5,10 @@
 //   kelimeler; yeniden gizlenir.
 // - checker: `confirmed` gösterilir; `suspected` + `due` (2.1) eksik kelimenin "borç" olarak erken gösterimidir, `resolved`
 //   ya da `uncertain` gelirse geri alınır. WordRef 1 tabanlıdır.
+// - Telaffuz Modu (2.2+, oturum `pronunciation: true` ile açılırsa): hareke, harf, şedde, med ve tecvid sınıfları da
+//   `checker` olayı olarak gelir. Bunlar ezber hatası değildir: `notes`'a yazılır, kelime `pron` işaretlenir, skor değişmez.
 
-export type WordMark = 'hidden' | 'read' | 'wrong' | 'omitted' | 'due'
+export type WordMark = 'hidden' | 'read' | 'wrong' | 'omitted' | 'due' | 'pron'
 export interface Passage {
   surah: number
   fromAyah: number
@@ -30,6 +32,22 @@ export interface Mistake {
   expected?: string
   observed?: string
 }
+export interface MaddDetail {
+  held: number
+  expected: { min: number; max: number }
+  direction: 'short' | 'long'
+  rule: string
+}
+/** Telaffuz notu: kelime doğru hatırlandı ama bir sesi, şeddesi, meddi ya da tecvidi tutmadı. */
+export interface PronNote {
+  id: string
+  errorClass: string
+  at: WordRef
+  /** Ses yanlışlarında kelimenin yazılan ve duyulan fonem dizisi; tecvidde sınıf adı. */
+  expected?: string
+  observed?: string
+  madd?: MaddDetail
+}
 export interface ProgressState {
   passage: Passage
   /** [ayah - fromAyah][word - 1] */
@@ -37,6 +55,8 @@ export interface ProgressState {
   tracking: 'waiting' | 'following' | 'lost'
   /** Onaylanmış ve düzeltilmemiş hatalar, geliş sırasıyla. */
   mistakes: Mistake[]
+  /** Onaylanmış telaffuz notları (Telaffuz Modu), geliş sırasıyla. */
+  notes: PronNote[]
   /** Henüz onaylanmamış ama okuyucunun geçtiği eksikler (due); id → işaretten önceki durum. */
   owed: Record<string, { mistake: Mistake; before: WordMark[] }>
   /** En ileri kilitli konumun düz indeksi (ayetler uç uca). */
@@ -67,6 +87,7 @@ export type TilawaEventLike =
       expected?: string
       observed?: string
       due?: true
+      madd?: MaddDetail
     }
   | { type: string }
 
@@ -78,6 +99,7 @@ const KIND: Record<string, MistakeKind> = {
 }
 /** Bu kadar kelimeye kadar boşluk "motor bir kelimeyi kaçırdı" sayılıp okundu açılır; büyüğü atlanan aralıktır. */
 const JUMP_MIN_WORDS = 2
+const PRON_CLASS = /^(short_vowel|long_vowel|vowel_length|consonant_\w+|missing_shadda|madd_natural|tafkheem|ghunna|qalqalah)$/
 const MARK: Partial<Record<MistakeKind, WordMark>> = { wrong: 'wrong', omitted: 'omitted', skipped: 'omitted' }
 
 export function defaultRange(ayahCount: number): { fromAyah: 1; toAyah: number } {
@@ -90,6 +112,7 @@ export function createProgress(passage: Passage, wordCounts: number[]): Progress
     marks: wordCounts.map((n) => Array.from({ length: n }, () => 'hidden' as WordMark)),
     tracking: 'waiting',
     mistakes: [],
+    notes: [],
     owed: {},
     last: null,
     current: null,
@@ -198,7 +221,41 @@ function applyPosition(state: ProgressState, event: Extract<TilawaEventLike, { t
   return { ...state, marks, tracking: 'following', last, current: top!.word, gaps }
 }
 
+/** Notu olan kelimeler `read` ise `pron` olur, notu kalmayan `pron` kelimeler `read`'e döner (hata işaretlerine dokunmaz). */
+function syncNotes(state: ProgressState): ProgressState {
+  const noted = new Set(state.notes.map((n) => indexOf(state, n.at)))
+  let changed = false
+  let n = 0
+  const marks = state.marks.map((row) =>
+    row.map((mark) => {
+      const next = mark === 'read' && noted.has(n) ? 'pron' : mark === 'pron' && !noted.has(n) ? 'read' : mark
+      n++
+      if (next !== mark) changed = true
+      return next
+    }),
+  )
+  return changed ? { ...state, marks } : state
+}
+
+function applyPronunciation(state: ProgressState, event: Extract<TilawaEventLike, { type: 'checker' }>): ProgressState {
+  if (indexOf(state, event.location) === null) return state
+  const known = state.notes.some((n) => n.id === event.id)
+  if (event.state === 'confirmed') {
+    if (known) return state
+    const note: PronNote = { id: event.id, errorClass: event.errorClass, at: event.location }
+    if (event.expected !== undefined) note.expected = event.expected
+    if (event.observed !== undefined) note.observed = event.observed
+    if (event.madd) note.madd = event.madd
+    return syncNotes({ ...state, notes: [...state.notes, note] })
+  }
+  if (known && (event.state === 'resolved' || event.state === 'uncertain')) {
+    return syncNotes({ ...state, notes: state.notes.filter((n) => n.id !== event.id) })
+  }
+  return state
+}
+
 function applyChecker(state: ProgressState, event: Extract<TilawaEventLike, { type: 'checker' }>): ProgressState {
+  if (PRON_CLASS.test(event.errorClass)) return applyPronunciation(state, event)
   const kind = KIND[event.errorClass]
   if (!kind || indexOf(state, event.location) === null) return state
   const owed = state.owed[event.id]
@@ -252,8 +309,9 @@ function applyChecker(state: ProgressState, event: Extract<TilawaEventLike, { ty
 }
 
 export function applyEvent(state: ProgressState, event: TilawaEventLike): ProgressState {
-  if (event.type === 'position' && 'observed' in event) return applyPosition(state, event)
-  if (event.type === 'checker' && 'location' in event) return applyChecker(state, event)
+  // Konum ve hata olayları kelimeleri `read`'e çevirebilir: notu olanlar yeniden `pron` olur.
+  if (event.type === 'position' && 'observed' in event) return syncNotes(applyPosition(state, event))
+  if (event.type === 'checker' && 'location' in event) return syncNotes(applyChecker(state, event))
   return state
 }
 
@@ -262,6 +320,8 @@ export interface Summary {
   read: number
   unread: number
   mistakes: number
+  /** Telaffuz notu sayısı; skoru etkilemez. */
+  notes: number
   /** 0-100: okunan ve hatasız kelimelerin oranı. */
   score: number
 }
@@ -270,12 +330,13 @@ export function summarize(state: ProgressState): Summary {
   const flat = state.marks.flat()
   const count = (m: WordMark) => flat.filter((x) => x === m).length
   const n = total(state)
-  const read = count('read')
+  const read = count('read') + count('pron')
   return {
     total: n,
     read,
     unread: count('hidden'),
     mistakes: state.mistakes.length,
+    notes: state.notes.length,
     score: n ? Math.round((read / n) * 100) : 0,
   }
 }

@@ -8,13 +8,15 @@ import SetupPanel from './components/SetupPanel.vue'
 import { useRecitation } from './composables/useRecitation'
 import { summarize } from './lib/progress'
 import type { Passage } from './lib/progress'
-import { lastPassage, remember } from './lib/storage'
+import { lastPassage, pronunciation, remember } from './lib/storage'
 import { passageLabel } from './lib/text'
 
 const rec = useRecitation()
 const { status, progress, text, level, loadPercent, loadStage, fromCache, errorDetail, startedAt, endedAt } = rec
 const passage = ref<Passage | null>(null)
 const reveal = ref(false)
+// Oturum hangi modda başladıysa onunla sürer (ayar oturum sırasında değişmez, açıklama doğru kalsın).
+const withPronunciation = ref(false)
 
 onMounted(() => rec.preload())
 
@@ -31,7 +33,8 @@ function start(p: Passage) {
   passage.value = p
   reveal.value = false
   window.scrollTo({ top: 0 })
-  void rec.start(p)
+  withPronunciation.value = pronunciation.value
+  void rec.start(p, { pronunciation: withPronunciation.value })
 }
 
 function home() {
@@ -184,6 +187,9 @@ const pill = computed<Pill | null>(() => {
           <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-error/30" /> Yanlış</span>
           <span class="inline-flex items-center gap-1.5"><span class="w-4 border-b-2 border-error border-dotted" /> Atlandı</span>
           <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-warning/40" /> Eksik (geçildi)</span>
+          <span v-if="withPronunciation" class="inline-flex items-center gap-1.5"
+            ><span class="size-3 rounded-sm bg-info/30" /> Telaffuz</span
+          >
         </div>
       </div>
     </main>

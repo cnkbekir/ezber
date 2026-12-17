@@ -33,6 +33,8 @@ function wordClass(mark: WordMark, current: boolean): string {
       return base + 'text-error bg-error/12'
     case 'omitted':
       return base + 'text-error/90 underline decoration-wavy decoration-error decoration-2 underline-offset-[0.4em]'
+    case 'pron':
+      return base + 'text-info bg-info/12'
     case 'due':
       return base + (show ? 'text-warning bg-warning/15' : 'text-transparent bg-warning/25 select-none')
     default:

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { summarize } from '../lib/progress'
 import type { Mistake, ProgressState, SurahText } from '../lib/progress'
+import { noteDetail, noteLabel } from '../lib/pronunciation'
 import { nextPassage } from '../lib/text'
 import type { Passage } from '../lib/progress'
 
@@ -12,7 +13,7 @@ const s = computed(() => summarize(props.progress))
 const next = computed(() => nextPassage(props.progress.passage))
 const color = computed(() => (s.value.score >= 90 ? 'success' : s.value.score >= 60 ? 'warning' : 'error'))
 const title = computed(() => {
-  if (!s.value.mistakes && !s.value.unread) return 'Maşallah, hatasız!'
+  if (!s.value.mistakes && !s.value.unread) return s.value.notes ? 'Ezber tam, telaffuza dikkat' : 'Maşallah, hatasız!'
   if (s.value.score >= 90) return 'Çok iyi'
   if (s.value.score >= 60) return 'İyi gidiyor'
   return 'Biraz daha tekrar'
@@ -41,7 +42,7 @@ function skippedLabel(m: Mistake): string {
   }
   return last > m.at.ayah ? `${m.at.ayah}–${last}. ayetler` : `${m.at.ayah}. ayet`
 }
-const word = (m: Mistake) => props.text.ayahs[m.at.ayah - 1]?.[m.at.word - 1] ?? m.expected ?? ''
+const word = (m: Pick<Mistake, 'at' | 'expected'>) => props.text.ayahs[m.at.ayah - 1]?.[m.at.word - 1] ?? m.expected ?? ''
 </script>
 
 <template>
@@ -70,6 +71,7 @@ const word = (m: Mistake) => props.text.ayahs[m.at.ayah - 1]?.[m.at.word - 1] ??
         <p class="text-sm text-muted tabular-nums">
           {{ s.read }}/{{ s.total }} kelime doğru · {{ s.mistakes }} hata<template v-if="s.unread">
             · {{ s.unread }} okunmadı</template
+          ><template v-if="s.notes"> · {{ s.notes }} telaffuz notu</template
           ><template v-if="duration"> · {{ duration }}</template>
         </p>
       </div>
@@ -83,7 +85,7 @@ const word = (m: Mistake) => props.text.ayahs[m.at.ayah - 1]?.[m.at.word - 1] ??
         }}</span>
         <span
           v-if="m.kind !== 'skipped'"
-          class="quran text-2xl leading-loose ms-auto text-highlighted min-w-0"
+          class="quran text-2xl leading-loose ml-auto text-highlighted min-w-0"
           dir="rtl"
           lang="ar"
         >
@@ -99,6 +101,20 @@ const word = (m: Mistake) => props.text.ayahs[m.at.ayah - 1]?.[m.at.word - 1] ??
         </span>
       </li>
     </ul>
+
+    <div v-if="progress.notes.length" class="space-y-2">
+      <h3 class="text-sm font-medium text-muted">Telaffuz notları</h3>
+      <ul class="divide-y divide-default rounded-lg border border-default">
+        <li v-for="n in progress.notes" :key="n.id" class="flex items-center gap-3 px-3 py-2.5">
+          <UBadge color="info" variant="subtle" :label="noteLabel(n.errorClass)" class="shrink-0" />
+          <span class="text-sm text-muted min-w-0">
+            <span class="tabular-nums">{{ n.at.ayah }}. ayet</span
+            ><template v-if="noteDetail(n)"> · {{ noteDetail(n) }}</template>
+          </span>
+          <span class="quran text-2xl leading-loose ml-auto text-info shrink-0" dir="rtl" lang="ar">{{ word(n) }}</span>
+        </li>
+      </ul>
+    </div>
 
     <div class="flex flex-wrap gap-2">
       <UButton icon="i-lucide-rotate-ccw" size="lg" label="Tekrar oku" @click="emit('again')" />

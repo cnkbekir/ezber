@@ -1,6 +1,7 @@
 // Tilawa oturumu. Tilawa ve onnxruntime-web dinamik import ile yüklenir (ilk ekranı ağırlaştırmaz). Model, referans ve
-// ORT WASM varsayılan olarak https://tilawa.dev/v2/'den iner (CORS + CORP açık, sha256 denetimli) ve Tilawa onları Cache
-// API'de tutar: ikinci açılışta indirme yok.
+// ORT WASM varsayılan olarak https://tilawa.dev/v3/'ten iner (CORS + CORP açık, sha256 denetimli) ve Tilawa onları Cache
+// API'de tutar: ikinci açılışta indirme yok. v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner; yalnız Telaffuz
+// Modu açık oturumlarda (`pronunciation: true`) kullanılır.
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import type { Microphone, PreparedMicrophone, Tilawa } from '@tilawa/core/web'
 import type { TilawaSession } from '@tilawa/core'
@@ -79,6 +80,8 @@ export function useRecitation() {
           tier: 'lite',
           threads: 1,
           providers: ['wasm'],
+          // 2.3'te varsayılan açık geldi; uygulama tilawa.dev'e kullanım verisi göndermez.
+          telemetry: false,
           onProgress: (p) => {
             const [base, w] = WEIGHT[p.stage as LoadStage] ?? [0, 1]
             loadStage.value = p.stage as LoadStage
@@ -116,7 +119,7 @@ export function useRecitation() {
    * "Başla" tıklamasında çağrılır. iOS Safari mikrofonu yalnız dokunma anında açar: prepareMicrophone() ilk await'ten
    * ÖNCE çağrılmalı (modül preload() ile önceden yüklenir).
    */
-  async function start(passage: Passage): Promise<void> {
+  async function start(passage: Passage, options: { pronunciation?: boolean } = {}): Promise<void> {
     if (busy()) return
     const support = detectSupport()
     if (!support.ok) {
@@ -139,7 +142,7 @@ export function useRecitation() {
       text.value = surahText
       const counts = surahText.ayahs.slice(passage.fromAyah - 1, passage.toAyah).map((a) => a.length)
       progress.value = createProgress(passage, counts)
-      const s = tilawa.startMemorization(passage)
+      const s = tilawa.startMemorization(passage, options.pronunciation ? { pronunciation: true } : undefined)
       session = s
       const debug = isDebug() ? ((window as unknown as { __ezberEvents: unknown[] }).__ezberEvents = [] as unknown[]) : null
       unsubscribe = s.subscribe((e) => {
