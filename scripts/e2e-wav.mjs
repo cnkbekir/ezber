@@ -52,8 +52,11 @@ try {
 console.log('dinlemeye geçiş', ((Date.now() - t0) / 1000).toFixed(1), 'sn')
 await page.evaluate(() => window.__startAudio())
 await page.waitForTimeout(Number(waitSec) * 1000)
-await page.getByRole('button', { name: 'Bitir' }).click()
+// Pasaj tamamlandıysa oturum kendiliğinden bitmiştir; değilse "Bitir"e basılır.
+const auto = await page.getByRole('button', { name: 'Tekrar oku' }).isVisible()
+if (!auto) await page.getByRole('button', { name: 'Bitir' }).click()
 await page.getByRole('button', { name: 'Tekrar oku' }).waitFor({ timeout: 30000 })
+console.log('bitiş:', auto ? 'kendiliğinden' : 'Bitir düğmesi')
 const marks = await page.evaluate(() =>
   [...document.querySelectorAll('[data-ayah]')].map((a) => ({
     ayah: a.getAttribute('data-ayah'),

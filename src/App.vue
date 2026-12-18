@@ -14,7 +14,7 @@ import { updateWeak } from './lib/weak'
 import { passageLabel } from './lib/text'
 
 const rec = useRecitation()
-const { status, progress, text, level, loadPercent, loadStage, fromCache, errorDetail, startedAt, endedAt } = rec
+const { status, progress, text, level, loadPercent, loadStage, fromCache, errorDetail, startedAt, endedAt, completing } = rec
 const passage = ref<Passage | null>(null)
 const reveal = ref(false)
 // Oturum hangi modda başladıysa onunla sürer (ayar oturum sırasında değişmez, açıklama doğru kalsın).
@@ -73,6 +73,8 @@ const pill = computed<Pill | null>(() => {
     case 'ready':
       return { color: 'neutral', icon: 'i-lucide-loader-circle', spin: true, text: 'Mikrofon açılıyor…' }
     case 'listening': {
+      if (completing.value)
+        return { color: 'success', icon: 'i-lucide-circle-check', spin: false, text: 'Pasaj bitti, sonuçlanıyor…' }
       const t = progress.value?.tracking
       if (t === 'following') return { color: 'success', icon: 'i-lucide-audio-lines', spin: false, text: 'Takip ediliyor' }
       if (t === 'lost') return { color: 'warning', icon: 'i-lucide-search', spin: false, text: 'Yer aranıyor…' }

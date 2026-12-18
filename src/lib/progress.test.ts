@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test'
-import { applyEvent, createProgress, defaultRange, summarize } from './progress'
+import { applyEvent, createProgress, defaultRange, isComplete, summarize } from './progress'
 import type { ProgressState, TilawaEventLike } from './progress'
 import { noteDetail, noteLabel, pronunciationPolicy, wordInfo } from './pronunciation'
 import { updateWeak, weakAyahs } from './weak'
@@ -115,6 +115,23 @@ describe('konum', () => {
       ]),
     )
     expect(s.marks[0]!.slice(0, 2)).toEqual(['hidden', 'wrong'])
+  })
+})
+
+describe('tamamlanma', () => {
+  test('son kelime açılınca tamam', () => {
+    expect(isComplete(two())).toBe(false)
+    expect(isComplete(run(two(), run_(2, 10, 1, 1)))).toBe(false)
+    expect(isComplete(run(two(), run_(2, 11, 1, 1)))).toBe(true)
+  })
+  test('atlanan aralık gizliyken tamam değil, onaylanınca tamam', () => {
+    const s = run(two(), run_(1, 3, 1, 1), run_(2, 11, 2, 1))
+    expect(isComplete(s)).toBe(false)
+    expect(isComplete(run(s, chk('k', 'confirmed', 'skipped_passage', 1, 4)))).toBe(true)
+  })
+  test('withdrawn tamamlanmayı geri alır', () => {
+    const s = run(two(), run_(2, 11, 1, 1))
+    expect(isComplete(run(s, run_(2, 11, 2, 1, [[1, 1]])))).toBe(false)
   })
 })
 

@@ -2,10 +2,10 @@
 // ORT WASM varsayılan olarak https://tilawa.dev/v3/'ten iner (CORS + CORP açık, sha256 denetimli). Modeli ve referansı
 // Tilawa Cache API'de, ORT çalışma zamanını service worker (scripts/sw.template.js) tutar: ikinci açılışta indirme yok. v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner; yalnız Telaffuz
 // Modu açık oturumlarda (`pronunciation: true`) kullanılır.
-import { onScopeDispose, ref, shallowRef } from 'vue'
+import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Microphone, PreparedMicrophone, Tilawa } from '@tilawa/core/web'
 import type { SessionPolicy, TilawaSession } from '@tilawa/core'
-import { applyEvent, createProgress } from '../lib/progress'
+import { applyEvent, createProgress, isComplete } from '../lib/progress'
 import type { Passage, ProgressState, SurahText, TilawaEventLike } from '../lib/progress'
 import { detectSupport } from '../lib/support'
 
@@ -55,6 +55,12 @@ function isDebug(): boolean {
 // Yükleme ilerlemesi uygulama genelinde tek: aşama başına ağırlık (model en büyüğü).
 const WEIGHT: Record<LoadStage, [number, number]> = { model: [0, 0.6], reference: [0.6, 0.15], warmup: [0.75, 0.25] }
 
+/**
+ * Bütün kelimeler açıldıktan sonra oturum bu kadar bekleyip kendiliğinden biter: son kelimenin sesi (ayet sonu meddi)
+ * ve onayları gelsin. Bekleme tamamlanma anından sayılır; pasajın ötesine okumak onu uzatmaz.
+ */
+const AUTO_FINISH_MS = 2500
+
 export function useRecitation() {
   const status = ref<Status>('idle')
   const level = ref(-100)
@@ -66,12 +72,37 @@ export function useRecitation() {
   const errorDetail = ref<string | null>(null)
   const startedAt = ref<number | null>(null)
   const endedAt = ref<number | null>(null)
+  /** Pasaj bitti, oturum AUTO_FINISH_MS sonra kendiliğinden kapanacak. */
+  const completing = ref(false)
 
   // Her start() bir nesil alır; reset() ve kapanış nesli artırır. Bir await'ten dönen eski nesil açtığını kapatıp çıkar.
   let generation = 0
   let session: TilawaSession | null = null
   let mic: Microphone | null = null
   let unsubscribe: (() => void) | null = null
+  let autoFinish: ReturnType<typeof setTimeout> | null = null
+
+  function cancelAutoFinish() {
+    if (autoFinish) clearTimeout(autoFinish)
+    autoFinish = null
+    completing.value = false
+  }
+
+  // Son kelime açılınca geri sayım başlar; bir kelime yeniden gizlenirse (withdrawn) iptal olur.
+  watch([progress, status], ([p, s]) => {
+    const due = s === 'listening' && !!p && isComplete(p)
+    if (!due) {
+      if (autoFinish) cancelAutoFinish()
+      return
+    }
+    if (autoFinish) return
+    const gen = generation
+    completing.value = true
+    autoFinish = setTimeout(() => {
+      autoFinish = null
+      if (gen === generation) void finish()
+    }, AUTO_FINISH_MS)
+  })
 
   function loadTilawa(): Promise<Tilawa> {
     tilawaPromise ??= webModulePromise()
@@ -98,6 +129,7 @@ export function useRecitation() {
   }
 
   function teardown() {
+    cancelAutoFinish()
     unsubscribe?.()
     unsubscribe = null
     const m = mic
@@ -181,6 +213,7 @@ export function useRecitation() {
 
   async function finish(): Promise<void> {
     if (status.value !== 'listening') return
+    cancelAutoFinish()
     const gen = generation
     status.value = 'finishing'
     const m = mic
@@ -223,6 +256,7 @@ export function useRecitation() {
     errorDetail,
     startedAt,
     endedAt,
+    completing,
     preload,
     start,
     finish,

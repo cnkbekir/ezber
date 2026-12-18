@@ -315,6 +315,11 @@ export function applyEvent(state: ProgressState, event: TilawaEventLike): Progre
   return state
 }
 
+/** Pasajda gizli kelime kalmadı (okundu, hatalı, eksik ya da borçlu): oturum kendiliğinden bitebilir. */
+export function isComplete(state: ProgressState): boolean {
+  return state.marks.every((row) => row.every((m) => m !== 'hidden'))
+}
+
 export interface Summary {
   total: number
   read: number

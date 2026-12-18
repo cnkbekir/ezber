@@ -73,8 +73,10 @@ async function recite(file, seconds) {
   await page.evaluate(() => window.__startAudio())
   await page.waitForTimeout(seconds * 1000)
 }
+/** Pasaj tamamlandıysa oturum kendiliğinden bitmiştir; değilse "Bitir"e basılır. */
 async function finish() {
-  await page.getByRole('button', { name: 'Bitir' }).click()
+  if (!(await page.getByRole('button', { name: 'Tekrar oku' }).isVisible()))
+    await page.getByRole('button', { name: 'Bitir' }).click()
   await page.getByRole('button', { name: 'Tekrar oku' }).waitFor({ timeout: 30000 })
 }
 const fatiha = (fromAyah, toAyah) => ({ surah: 1, fromAyah, toAyah })
