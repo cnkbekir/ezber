@@ -14,7 +14,8 @@ import { updateWeak } from './lib/weak'
 import { passageLabel } from './lib/text'
 
 const rec = useRecitation()
-const { status, progress, text, level, loadPercent, loadStage, fromCache, errorDetail, startedAt, endedAt, completing } = rec
+const { status, progress, text, level, loadPercent, loadStage, fromCache, errorDetail, startedAt, endedAt, completing, take } =
+  rec
 const passage = ref<Passage | null>(null)
 const reveal = ref(false)
 // Oturum hangi modda başladıysa onunla sürer (ayar oturum sırasında değişmez, açıklama doğru kalsın).
@@ -180,6 +181,16 @@ const pill = computed<Pill | null>(() => {
           @next="next"
           @change="home"
         />
+        <div v-if="finished && take" class="flex justify-center -mt-2">
+          <UButton
+            size="xs"
+            variant="link"
+            color="neutral"
+            icon="i-lucide-download"
+            label="Okumayı indir (hata ayıklama)"
+            @click="rec.saveTake()"
+          />
+        </div>
 
         <UCard v-if="progress && text" :ui="{ body: 'px-5 py-6 sm:p-8' }">
           <PassageText :text="text" :progress="progress" :reveal="reveal" :finished="finished" />

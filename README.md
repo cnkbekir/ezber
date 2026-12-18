@@ -58,7 +58,18 @@ node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı
 Kayıtlar yerelde `e2e-wav/` altında tutulur (gitignore'da): `fatiha-tam.wav`, `fatiha-4-atlamali.wav`, `fatiha2-hareke.wav`.
 Pasaj tamamlanınca oturum kendiliğinden biter; betikler o durumda "Bitir"e basmaz.
 
-Tarayıcıda `localStorage.setItem('ezber:debug', '1')` motor olaylarını `window.__ezberEvents`'e yazar.
+## Hata ayıklama kaydı
+
+Adres çubuğunda `?debug=1` hata ayıklama modunu açar (`ezber:debug`, tarayıcıda kalır; `?debug=0` kapatır). Bu modda
+motor olayları `window.__ezberEvents`'e yazılır ve sonuç ekranında "Okumayı indir (hata ayıklama)" çıkar: motorun duyduğu
+ses (oturumun `onAudio` musluğu, 16 kHz), bütün motor olayları, mikrofonun gerçek ayarları (`getSettings()`) ve
+uygulamanın kararları tek bir JSON dosyasında (`src/lib/take.ts`, `ezber.take/1`). Dosya cihazda kalır, hiçbir yere gönderilmez.
+
+```bash
+node scripts/take.mjs ezber-104-1-9-....json [klasör]   # audio.wav + events.json, seviye ve kelime kelime zaman çizelgesi
+PRON=1 node scripts/e2e-wav.mjs <klasör>/audio.wav 104 1 9 60   # aynı sesi yeniden oynat
+TAKE=kayit.json node scripts/e2e-wav.mjs ...                    # e2e sonunda kaydı da indir
+```
 
 ## Tilawa sürümü yükseltme
 

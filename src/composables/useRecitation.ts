@@ -8,6 +8,8 @@ import type { SessionPolicy, TilawaSession } from '@tilawa/core'
 import { applyEvent, createProgress, isComplete } from '../lib/progress'
 import type { Passage, ProgressState, SurahText, TilawaEventLike } from '../lib/progress'
 import { detectSupport } from '../lib/support'
+import { downloadTake, micInfo, startTake } from '../lib/take'
+import type { TakeRecorder } from '../lib/take'
 
 export type Status =
   | 'idle'
@@ -74,6 +76,8 @@ export function useRecitation() {
   const endedAt = ref<number | null>(null)
   /** Pasaj bitti, oturum AUTO_FINISH_MS sonra kendiliğinden kapanacak. */
   const completing = ref(false)
+  /** Hata ayıklama kaydı (`ezber:debug`): son oturumun sesi ve olayları, sonuç ekranından indirilir. */
+  const take = shallowRef<TakeRecorder | null>(null)
 
   // Her start() bir nesil alır; reset() ve kapanış nesli artırır. Bir await'ten dönen eski nesil açtığını kapatıp çıkar.
   let generation = 0
@@ -166,6 +170,8 @@ export function useRecitation() {
     status.value = 'loading'
     startedAt.value = null
     endedAt.value = null
+    take.value?.stop()
+    take.value = null
     let prepared: PreparedMicrophone | null = null
     try {
       prepared = (webModule ?? (await webModulePromise())).prepareMicrophone()
@@ -177,6 +183,13 @@ export function useRecitation() {
       const s = tilawa.startMemorization(passage, options.pronunciation ? { pronunciation: options.pronunciation } : undefined)
       session = s
       const debug = isDebug() ? ((window as unknown as { __ezberEvents: unknown[] }).__ezberEvents = [] as unknown[]) : null
+      if (debug) {
+        take.value = startTake(s, {
+          passage,
+          pronunciation: options.pronunciation ?? false,
+          mic: micInfo(prepared?.stream),
+        })
+      }
       unsubscribe = s.subscribe((e) => {
         debug?.push(e)
         if (!stale() && progress.value) progress.value = applyEvent(progress.value, e as TilawaEventLike)
@@ -227,6 +240,7 @@ export function useRecitation() {
       if (gen === generation) {
         unsubscribe?.()
         unsubscribe = null
+        take.value?.stop()
         endedAt.value = Date.now()
         status.value = 'finished'
       }
@@ -236,8 +250,18 @@ export function useRecitation() {
   function reset() {
     generation++
     teardown()
+    take.value?.stop()
+    take.value = null
     progress.value = null
     status.value = 'idle'
+  }
+
+  /** Son oturumun kaydını (ses + olaylar + uygulamanın kararları) JSON olarak indirir. */
+  function saveTake() {
+    const t = take.value
+    const p = progress.value
+    if (!t || !p) return
+    downloadTake(t.toBlob({ progress: p, startedAt: startedAt.value, endedAt: endedAt.value }), p.passage)
   }
 
   onScopeDispose(() => {
@@ -257,6 +281,8 @@ export function useRecitation() {
     startedAt,
     endedAt,
     completing,
+    take,
+    saveTake,
     preload,
     start,
     finish,

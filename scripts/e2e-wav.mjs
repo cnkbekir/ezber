@@ -87,5 +87,14 @@ if (process.env.EVENTS) {
   writeFileSync(process.env.EVENTS, JSON.stringify(ev, null, 1))
   console.log('olaylar:', ev.length, '→', process.env.EVENTS)
 }
+if (process.env.TAKE) {
+  // Hata ayıklama kaydı (src/lib/take.ts): sonuç ekranındaki "Okumayı indir" düğmesi.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /Okumayı indir/ }).click(),
+  ])
+  await download.saveAs(process.env.TAKE)
+  console.log('kayıt:', download.suggestedFilename(), '→', process.env.TAKE)
+}
 console.log('konsol:', logs.length ? logs.join('\n') : 'temiz')
 await browser.close()
