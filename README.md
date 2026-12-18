@@ -23,6 +23,10 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
 - `src/composables/useRecitation.ts`: Tilawa oturumu. Model (`tilawa-v3-lite`, ~25 MB), referans (~8.5 MB) ve ORT WASM (~28 MB)
   varsayılan olarak `https://tilawa.dev/v3/`'ten iner (CORS + CORP açık, sha256 denetimli); Tilawa modeli ve referansı Cache API'de tutar.
   Telemetri kapalıdır (`telemetry: false`). v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner.
+  iOS için `prepareMicrophone()` tıklama anında, ilk `await`'ten önce çağrılır.
+- Otomatik bitiş: pasajda gizli kelime kalmayınca (`progress.ts` `isComplete`; okunan, hatalı, eksik ya da borçlu) oturum
+  `AUTO_FINISH_MS` (2,5 sn) sonra kendiliğinden biter; bu sürede son kelimenin meddi ve onayları gelir. Bir kelime yeniden
+  gizlenirse (`withdrawn`) geri sayım iptal olur. Motorun hiç işaretlemediği gizli kelime kalırsa "Bitir" gerekir.
 - Telaffuz Modu: kurulum ekranındaki "Telaffuz denetimi" anahtarı (`ezber:pronunciation`, varsayılan kapalı) oturumu
   `pronunciation: true` ile açar. Hareke, harf, şedde, med ve tecvid olayları `progress.ts`'te `notes`'a yazılır, kelime `pron`
   işaretlenir, ezber puanı değişmez. Etiket ve açıklamalar `src/lib/pronunciation.ts`. "Telaffuz kapsamı" med ve tecvid
@@ -32,7 +36,6 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
 - Çevrimdışı: `scripts/sw.template.js` derlemede `dist/sw.js` olur (`vite.config.ts` `serviceWorker` eklentisi). Kabuk, 114
   sure metni ve ORT çalışma zamanı (Tilawa onu kendi önbelleğine almaz) saklanır; sayfa önce ağdan gelir, yeni sürüm
   hemen görünür. `public/manifest.webmanifest` ile ana ekrana eklenebilir. Geliştirmede (`vp dev`) worker yoktur.
-  iOS için `prepareMicrophone()` tıklama anında, ilk `await`'ten önce çağrılır.
 - `src/lib/progress.ts`: saf modül; Tilawa olaylarından kelime işaretleri (`hidden`, `read`, `wrong`, `omitted`, `due`).
   Kurallar dosyanın başında; 2.1'in `withdrawn` (yanlış başlangıç geri alınır) ve `due` (geçilen eksik erken gösterilir) olayları işlenir.
 - `scripts/build-surah-text.ts`: ekran metni Tilawa'nın kendi referansından (Tanzil Uthmani) üretilir; kelime indeksleri motorla birebir aynı.
@@ -61,4 +64,4 @@ Tarayıcıda `localStorage.setItem('ezber:debug', '1')` motor olaylarını `wind
 
 ## Lisanslar
 
-Tilawa (MIT, `node_modules/@tilawa/core/NOTICE.md`), Kur'an metni Tanzil Uthmani (değiştirilmeden, kaynak gösterilerek), Amiri Quran (OFL).
+Kod MIT (`LICENSE`). Tilawa (MIT, `node_modules/@tilawa/core/NOTICE.md`), Kur'an metni Tanzil Uthmani (değiştirilmeden, kaynak gösterilerek), Amiri Quran (OFL).
