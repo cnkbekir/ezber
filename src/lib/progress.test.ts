@@ -5,6 +5,7 @@ import { noteDetail, noteLabel, pronunciationPolicy, wordInfo } from './pronunci
 import { updateWeak, weakAyahs } from './weak'
 import { detectSupport } from './support'
 import { SURAHS } from './surahs'
+import humezeTake from './fixtures/humeze-bilerek-hatali.json'
 
 const S = 67 // Mülk: 1-3. ayetler 9, 11, 18 kelime
 const ref = (ayah: number, word: number) => ({ surah: S, ayah, word })
@@ -252,6 +253,33 @@ describe('atlanan pasaj', () => {
     )
     expect(s.marks[1]!.filter((m) => m === 'omitted')).toHaveLength(0)
     expect(s.marks[0]![6]).toBe('omitted')
+  })
+  test('kısa sıçramada atlama, okumaya yeniden başlanan kelimeye kadar sürer', () => {
+    // 2:1-2 okundu, takipçi 2:3'e yanlış kilitlendi, okuyucu 2:6'dan devam etti: 2 kelimelik sıçrama, boşluk kaydı yok.
+    const s = run(three(), run_(1, 9, 1, 1), run_(2, 3, 2, 1), run_(2, 7, 2, 6))
+    expect(s.gaps).toEqual([])
+    expect(s.marks[1]!.slice(0, 7)).toEqual(Array(7).fill('read'))
+    const t = run(s, chk('k', 'confirmed', 'skipped_passage', 2, 3))
+    expect(t.marks[1]!.slice(0, 7)).toEqual(['read', 'read', 'omitted', 'omitted', 'omitted', 'read', 'read'])
+  })
+  test('gerçek kayıt: Hümeze, bilerek hatalı okuma (Whisper ile doğrulandı)', () => {
+    // Okunan: 2. ayet, "ويل لكل", 2. ayet, "أن ماله أخلده", "كلا ×3 لينبذن", 5. ayet, "نار الله", 7. ayet, 9. ayet.
+    // Takipçi iki atlamada da kısa sıçradı ya da atlanan kelimeye yanlış kilitlendi: boşluk kaydı yok.
+    const s = run(
+      createProgress({ surah: 104, fromAyah: 1, toAyah: 9 }, [4, 4, 4, 4, 4, 3, 4, 3, 3]),
+      ...(humezeTake as TilawaEventLike[]),
+    )
+    expect(s.marks[3]).toEqual(['read', 'read', 'omitted', 'omitted']) // "في الحطمة" atlandı
+    expect(s.marks[4]![0]).toBe('read') // "وما" okundu (ayet başında kesilir)
+    expect(all(s.marks[7], 'omitted')).toBe(true) // 8. ayetin tamamı
+    expect(s.mistakes.map((m) => `${m.kind} ${m.at.ayah}:${m.at.word}`)).toEqual([
+      'omitted 1:3',
+      'omitted 3:1',
+      'skipped 4:3',
+      'omitted 6:3',
+      'skipped 8:1',
+    ])
+    expect(summarize(s).score).toBe(73)
   })
   test('boşluksuz atlama yalnız kendi kelimesi', () => {
     const s = run(three(), pos('locked', 2, 2), run_(2, 4, 2, 4), chk('s2', 'confirmed', 'skipped_passage', 2, 3))

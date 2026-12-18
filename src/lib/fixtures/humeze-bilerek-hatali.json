@@ -1,0 +1,332 @@
+[
+  {
+    "type": "position",
+    "state": "ambiguous",
+    "observed": [{ "word": { "surah": 1, "ayah": 5, "word": 1 }, "span": { "start": { "surah": 1, "ayah": 5, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 2, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 2, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 2, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 2, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 2, "word": 4 }, "span": { "start": { "surah": 104, "ayah": 2, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 3, "word": 1 }, "span": { "start": { "surah": 104, "ayah": 2, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 1, "word": 1 }, "span": { "start": { "surah": 104, "ayah": 1, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 1, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 1, "word": 1 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:1:3#1",
+    "state": "suspected",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 1, "word": 3 },
+    "expected": "هuمaزaتiلuمaزaه"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 2, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 2, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 2, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 2, "word": 1 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:1:3#1",
+    "state": "suspected",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 1, "word": 3 },
+    "due": true,
+    "expected": "هuمaزaتiلuمaزaه"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 2, "word": 4 }, "span": { "start": { "surah": 104, "ayah": 2, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 3, "word": 1 }, "span": { "start": { "surah": 104, "ayah": 2, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 3, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 3, "word": 3 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:3:1#2",
+    "state": "suspected",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 3, "word": 1 },
+    "expected": "يaحسaبuءaنa"
+  },
+  {
+    "type": "checker",
+    "id": "104:1:3#1",
+    "state": "confirmed",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 1, "word": 3 },
+    "expected": "هuمaزaتiلuمaزaه"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 3, "word": 4 }, "span": { "start": { "surah": 104, "ayah": 3, "word": 3 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:3:1#2",
+    "state": "suspected",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 3, "word": 1 },
+    "due": true,
+    "expected": "يaحسaبuءaنa"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 4, "word": 1 }, "span": { "start": { "surah": 104, "ayah": 3, "word": 3 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 4, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 3, "word": 3 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 4, "word": 1 }, "span": { "start": { "surah": 104, "ayah": 4, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 4, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 4, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 4, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 4, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 5, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 5, "word": 2 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:4:3#3",
+    "state": "suspected",
+    "errorClass": "skipped_passage",
+    "location": { "surah": 104, "ayah": 4, "word": 3 },
+    "expected": "فiلحuطaمaهوaمA"
+  },
+  {
+    "type": "checker",
+    "id": "104:3:1#2",
+    "state": "confirmed",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 3, "word": 1 },
+    "expected": "يaحسaبuءaنa"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 5, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 5, "word": 2 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:4:3#3",
+    "state": "suspected",
+    "errorClass": "skipped_passage",
+    "location": { "surah": 104, "ayah": 4, "word": 3 },
+    "due": true,
+    "expected": "فiلحuطaمaهوaمA"
+  },
+  {
+    "type": "checker",
+    "id": "104:5:2#4",
+    "state": "confirmed",
+    "errorClass": "tafkheem",
+    "location": { "surah": 104, "ayah": 5, "word": 2 },
+    "expected": "mofakham",
+    "observed": "moraqaq"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 5, "word": 4 }, "span": { "start": { "surah": 104, "ayah": 5, "word": 2 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 6, "word": 1 }, "span": { "start": { "surah": 104, "ayah": 5, "word": 2 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 6, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 5, "word": 2 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:6:1#5",
+    "state": "confirmed",
+    "errorClass": "tafkheem",
+    "location": { "surah": 104, "ayah": 6, "word": 1 },
+    "expected": "mofakham",
+    "observed": "moraqaq"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 6, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 5, "word": 2 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:6:3#6",
+    "state": "suspected",
+    "errorClass": "added_word",
+    "location": { "surah": 104, "ayah": 6, "word": 3 },
+    "expected": "لمUقaدaه",
+    "observed": "لaتI"
+  },
+  {
+    "type": "checker",
+    "id": "104:6:3#6",
+    "state": "suspected",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 6, "word": 3 },
+    "expected": "لمUقaدaه"
+  },
+  {
+    "type": "checker",
+    "id": "104:4:3#3",
+    "state": "confirmed",
+    "errorClass": "skipped_passage",
+    "location": { "surah": 104, "ayah": 4, "word": 3 },
+    "expected": "فiلحuطaمaهوaمA"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 7, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 7, "word": 1 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:6:3#6",
+    "state": "suspected",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 6, "word": 3 },
+    "due": true,
+    "expected": "لمUقaدaه"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 7, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 7, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 7, "word": 4 }, "span": { "start": { "surah": 104, "ayah": 7, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 8, "word": 1 }, "span": { "start": { "surah": 104, "ayah": 7, "word": 1 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:6:3#6",
+    "state": "confirmed",
+    "errorClass": "omitted_word",
+    "location": { "surah": 104, "ayah": 6, "word": 3 },
+    "expected": "لمUقaدaه"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 8, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 7, "word": 1 } } }]
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 9, "word": 2 }, "span": { "start": { "surah": 104, "ayah": 9, "word": 1 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:8:1#7",
+    "state": "suspected",
+    "errorClass": "skipped_passage",
+    "location": { "surah": 104, "ayah": 8, "word": 1 },
+    "expected": "ءiنaهAعaلaيهiمuءصaدaه"
+  },
+  {
+    "type": "checker",
+    "id": "104:8:1#7",
+    "state": "suspected",
+    "errorClass": "skipped_passage",
+    "location": { "surah": 104, "ayah": 8, "word": 1 },
+    "due": true,
+    "expected": "ءiنaهAعaلaيهiمuءصaدaه"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 9, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 9, "word": 1 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:9:3#8",
+    "state": "suspected",
+    "errorClass": "wrong_word",
+    "location": { "surah": 104, "ayah": 9, "word": 3 },
+    "expected": "مuمaدaدaه",
+    "observed": "مuمaتaعaه"
+  },
+  {
+    "type": "position",
+    "state": "locked",
+    "observed": [{ "word": { "surah": 104, "ayah": 9, "word": 3 }, "span": { "start": { "surah": 104, "ayah": 9, "word": 1 } } }]
+  },
+  {
+    "type": "checker",
+    "id": "104:8:1#7",
+    "state": "confirmed",
+    "errorClass": "skipped_passage",
+    "location": { "surah": 104, "ayah": 8, "word": 1 },
+    "expected": "ءiنaهAعaلaيهiمuءصaدaه"
+  },
+  {
+    "type": "checker",
+    "id": "104:9:3#8",
+    "state": "uncertain",
+    "errorClass": "wrong_word",
+    "location": { "surah": 104, "ayah": 9, "word": 3 },
+    "expected": "مuمaدaدaه",
+    "observed": "مuمaتaعaه"
+  }
+]

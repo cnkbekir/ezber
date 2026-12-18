@@ -65,6 +65,8 @@ export interface ProgressState {
   current: WordRef | null
   /** İleri sıçramalarda atlanan aralıklar [ilk, son] (düz indeks). */
   gaps: [number, number][]
+  /** Kesintisiz okumaların (koşuların) başladığı kelimeler, geliş sırasıyla (düz indeks). */
+  runs: number[]
 }
 
 interface Candidate {
@@ -117,6 +119,7 @@ export function createProgress(passage: Passage, wordCounts: number[]): Progress
     last: null,
     current: null,
     gaps: [],
+    runs: [],
   }
 }
 
@@ -159,8 +162,11 @@ function markedRange(state: ProgressState, m: Mistake): [number, number] | null 
   // Atlama, konumunda ya da hemen ardından başlayan sıçrama boşluğunun sonuna kadar sürer. Ayetler aynı kelimeyle
   // başlayabildiği için motor atlanan ayetin ilk kelimelerine kilitlenip sonra sıçrayabilir (Mülk 2 ve 3 "ٱلَّذِى").
   const gap = state.gaps.find(([a]) => a >= i && a - i <= JUMP_MIN_WORDS + 2)
-  if (!gap) return [i, i]
-  let end = gap[1]
+  // Boşluk yoksa (sıçrama kısaydı ya da takipçi atlanan kelimelere yanlışlıkla kilitlendi) atlama, okuyucunun bu konumdan
+  // önceki son koşusundan sonra başlayan ilk ileri koşuya kadar sürer.
+  const resume = gap ? null : resumeAfter(state, i)
+  if (!gap && resume === null) return [i, i]
+  let end = gap ? gap[1] : resume! - 1
   // Boşluk sonraki bir ayetin ilk kelimelerinde bitiyorsa o kelimeler sıçranılan ayete aittir: önceki ayetin sonunda kes.
   let ayahStart = 0
   for (const row of state.marks) {
@@ -171,6 +177,15 @@ function markedRange(state: ProgressState, m: Mistake): [number, number] | null 
     ayahStart += row.length
   }
   return [i, end]
+}
+
+/** `i`'den sonra okumaya yeniden başlanan kelime: `i`'de ya da öncesinde başlayan son koşudan sonraki ilk ileri koşu. */
+function resumeAfter(state: ProgressState, i: number): number | null {
+  let last = -1
+  state.runs.forEach((start, n) => {
+    if (start <= i) last = n
+  })
+  return state.runs.slice(last + 1).find((start) => start > i) ?? null
 }
 
 /** Atlama aralığı ayet başında kesildiyse boşluğun geri kalanı (sıçranılan ayetin ilk kelimeleri) okunmuştur. */
@@ -207,6 +222,7 @@ function applyPosition(state: ProgressState, event: Extract<TilawaEventLike, { t
     else gaps = [...gaps, [prev + 1, start - 1]]
   }
   setFlat(marks, from, word, 'read', 'hidden')
+  let runs = state.runs.at(-1) === start ? state.runs : [...state.runs, start]
   // 2.1 declaredMove: önce açılan ama okunmamış kelimeler yeniden gizlenir (hata işaretlerine dokunulmaz).
   let last = Math.max(word, prev)
   if (event.withdrawn?.length) {
@@ -217,8 +233,9 @@ function applyPosition(state: ProgressState, event: Extract<TilawaEventLike, { t
     // İlerleme artık okuyucunun gerçekten okuduğu koşudan sayılır; geri çekilen bölümdeki eski boşluklar geçersiz.
     last = word
     gaps = gaps.filter(([a]) => a >= start)
+    runs = [start]
   }
-  return { ...state, marks, tracking: 'following', last, current: top!.word, gaps }
+  return { ...state, marks, tracking: 'following', last, current: top!.word, gaps, runs }
 }
 
 /** Notu olan kelimeler `read` ise `pron` olur, notu kalmayan `pron` kelimeler `read`'e döner (hata işaretlerine dokunmaz). */
