@@ -1,10 +1,10 @@
 // Tilawa oturumu. Tilawa ve onnxruntime-web dinamik import ile yüklenir (ilk ekranı ağırlaştırmaz). Model, referans ve
-// ORT WASM varsayılan olarak https://tilawa.dev/v3/'ten iner (CORS + CORP açık, sha256 denetimli) ve Tilawa onları Cache
-// API'de tutar: ikinci açılışta indirme yok. v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner; yalnız Telaffuz
+// ORT WASM varsayılan olarak https://tilawa.dev/v3/'ten iner (CORS + CORP açık, sha256 denetimli). Modeli ve referansı
+// Tilawa Cache API'de, ORT çalışma zamanını service worker (scripts/sw.template.js) tutar: ikinci açılışta indirme yok. v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner; yalnız Telaffuz
 // Modu açık oturumlarda (`pronunciation: true`) kullanılır.
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import type { Microphone, PreparedMicrophone, Tilawa } from '@tilawa/core/web'
-import type { TilawaSession } from '@tilawa/core'
+import type { SessionPolicy, TilawaSession } from '@tilawa/core'
 import { applyEvent, createProgress } from '../lib/progress'
 import type { Passage, ProgressState, SurahText, TilawaEventLike } from '../lib/progress'
 import { detectSupport } from '../lib/support'
@@ -119,7 +119,7 @@ export function useRecitation() {
    * "Başla" tıklamasında çağrılır. iOS Safari mikrofonu yalnız dokunma anında açar: prepareMicrophone() ilk await'ten
    * ÖNCE çağrılmalı (modül preload() ile önceden yüklenir).
    */
-  async function start(passage: Passage, options: { pronunciation?: boolean } = {}): Promise<void> {
+  async function start(passage: Passage, options: { pronunciation?: SessionPolicy['pronunciation'] } = {}): Promise<void> {
     if (busy()) return
     const support = detectSupport()
     if (!support.ok) {
@@ -142,7 +142,7 @@ export function useRecitation() {
       text.value = surahText
       const counts = surahText.ayahs.slice(passage.fromAyah - 1, passage.toAyah).map((a) => a.length)
       progress.value = createProgress(passage, counts)
-      const s = tilawa.startMemorization(passage, options.pronunciation ? { pronunciation: true } : undefined)
+      const s = tilawa.startMemorization(passage, options.pronunciation ? { pronunciation: options.pronunciation } : undefined)
       session = s
       const debug = isDebug() ? ((window as unknown as { __ezberEvents: unknown[] }).__ezberEvents = [] as unknown[]) : null
       unsubscribe = s.subscribe((e) => {

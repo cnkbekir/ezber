@@ -2,7 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import { SURAHS } from '../lib/surahs'
 import { fold, passageLabel } from '../lib/text'
-import { history, lastPassage, pronunciation } from '../lib/storage'
+import { history, lastPassage, pronunciation, pronunciationScope, weak } from '../lib/storage'
+import { weakAyahs } from '../lib/weak'
+import { surahName } from '../lib/text'
 import type { Passage } from '../lib/progress'
 
 const emit = defineEmits<{ start: [passage: Passage] }>()
@@ -81,6 +83,12 @@ function submit() {
   emit('start', { ...passage.value })
 }
 
+const weakList = computed(() => weakAyahs(weak.value))
+const scopeItems = [
+  { label: 'Tümü', description: 'Hareke, harf, şedde, med ve tecvid', value: 'all' },
+  { label: 'Yalnız harf ve hareke', description: 'Med ve tecvid notları gösterilmez', value: 'letters' },
+]
+
 const scoreColor = (s: number) => (s >= 90 ? 'success' : s >= 60 ? 'warning' : 'error')
 </script>
 
@@ -144,11 +152,39 @@ const scoreColor = (s: number) => (s >= 90 ? 'success' : s >= 60 ? 'warning' : '
         label="Telaffuz denetimi"
         description="Hareke, harf, şedde, med ve tecvid notları da gösterilir. Notlar ezber puanını etkilemez."
       />
+      <URadioGroup
+        v-if="pronunciation"
+        v-model="pronunciationScope"
+        :items="scopeItems"
+        legend="Telaffuz kapsamı"
+        variant="card"
+        size="sm"
+        :ui="{ fieldset: 'w-full', item: 'w-full' }"
+      />
 
       <UButton block size="xl" icon="i-lucide-mic" class="py-3.5 text-base font-semibold" @click="submit">
         Okumaya başla
       </UButton>
     </UCard>
+
+    <section v-if="weakList.length" class="space-y-2" data-test="weak">
+      <h2 class="text-sm font-medium text-muted px-1">Takıldığın yerler</h2>
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          v-for="w in weakList"
+          :key="`${w.surah}-${w.ayah}`"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          @click="choose({ surah: w.surah, fromAyah: w.ayah, toAyah: w.ayah })"
+        >
+          {{ surahName(w.surah) }} · {{ w.ayah }}. ayet
+          <template #trailing>
+            <UBadge color="error" variant="subtle" size="sm" class="tabular-nums">{{ w.count }} hata</UBadge>
+          </template>
+        </UButton>
+      </div>
+    </section>
 
     <section v-if="history.length" class="space-y-2">
       <h2 class="text-sm font-medium text-muted px-1">Son okumalar</h2>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { ProgressState, SurahText, WordMark } from '../lib/progress'
+import { wordInfo } from '../lib/pronunciation'
 import { arabicNumber } from '../lib/text'
 
 // Okunmamış kelime aynı genişlikte gizli yer tutucu; okunan açılır, hatalı/atlanan renkli. "Metni göster" yalnız görünümü açar.
@@ -18,6 +19,11 @@ const rows = computed(() => {
         text: props.text.ayahs[ayah - 1]?.[w] ?? '',
         mark,
         current: !props.finished && cur?.ayah === ayah && cur.word === w + 1,
+        // Yanlış ya da telaffuz notlu kelimeye dokununca açıklaması açılır.
+        info:
+          mark === 'wrong' || mark === 'pron'
+            ? wordInfo(props.progress, { surah: props.progress.passage.surah, ayah, word: w + 1 })
+            : [],
       })),
     }
   })
@@ -60,7 +66,28 @@ watch(
   <div ref="root" dir="rtl" lang="ar" class="quran text-[1.75rem] sm:text-[2.1rem] leading-[2.3] text-justify">
     <span v-for="row in rows" :key="row.ayah" :data-ayah="row.ayah">
       <template v-for="(w, i) in row.words" :key="i">
-        <span class="rounded-md px-1 transition-colors duration-300" :class="wordClass(w.mark, w.current)">{{ w.text }}</span
+        <UPopover v-if="w.info.length" :content="{ side: 'top', sideOffset: 4 }">
+          <button
+            type="button"
+            data-word
+            class="rounded-md px-1 transition-colors duration-300 cursor-pointer underline decoration-dotted decoration-1 underline-offset-[0.45em]"
+            :class="wordClass(w.mark, w.current)"
+          >
+            {{ w.text }}
+          </button>
+          <template #content>
+            <ul dir="ltr" lang="tr" class="font-sans text-sm p-3 space-y-1.5 max-w-64" data-test="word-info">
+              <li v-for="(n, k) in w.info" :key="k">
+                <span class="font-medium text-highlighted">{{ n.label }}</span
+                ><template v-if="n.detail"> · {{ n.detail }}</template>
+                <span v-if="n.heard" class="quran text-xl text-error ms-1" dir="rtl" lang="ar">{{ n.heard }}</span>
+              </li>
+            </ul>
+          </template>
+        </UPopover>
+        <span v-else data-word class="rounded-md px-1 transition-colors duration-300" :class="wordClass(w.mark, w.current)">{{
+          w.text
+        }}</span
         >{{ ' ' }}
       </template>
       <span class="inline-block text-primary/80 text-[0.8em] mx-1 select-none" aria-label="ayet sonu"

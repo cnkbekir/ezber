@@ -57,7 +57,7 @@ await page.getByRole('button', { name: 'Tekrar oku' }).waitFor({ timeout: 30000 
 const marks = await page.evaluate(() =>
   [...document.querySelectorAll('[data-ayah]')].map((a) => ({
     ayah: a.getAttribute('data-ayah'),
-    words: [...a.querySelectorAll('span.rounded-md')]
+    words: [...a.querySelectorAll('[data-word]')]
       .map((s) => {
         const c = s.className
         if (c.includes('decoration-wavy')) return 'A' // atlandı

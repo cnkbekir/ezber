@@ -1,0 +1,184 @@
+// Uçtan uca özellik denemesi: telaffuz kapsamı, kelime açıklaması, takıldığın yerler ve çevrimdışı kullanım.
+// Mikrofon yerine WAV çalınır (e2e-wav.mjs gibi), gerisi gerçek motor ve gerçek service worker.
+// Kullanım: npm run build && npx wrangler dev --port 8799 --local
+//           node scripts/e2e-features.mjs <tam.wav> <atlamalı.wav> <hareke.wav> [adres]
+// tam.wav: Fâtiha 1-7 hatasız; atlamalı.wav: aynısı, 4. ayet yok; hareke.wav: Fâtiha 2, "الحمدَ" (fetha ile).
+import { readFileSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+const [fullWav, skipWav, vowelWav, base = 'http://localhost:8799'] = process.argv.slice(2)
+if (!vowelWav) {
+  console.error('kullanım: node scripts/e2e-features.mjs <tam.wav> <atlamalı.wav> <hareke.wav> [adres]')
+  process.exit(2)
+}
+
+let failed = 0
+function check(name, ok, detail = '') {
+  if (!ok) failed++
+  console.log(`${ok ? 'TAMAM ' : 'HATA  '} ${name}${detail ? ` (${detail})` : ''}`)
+}
+
+const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
+const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, permissions: ['microphone'] })
+let wav = fullWav
+// Ses ağdan değil betikten gelir: çevrimdışı adımda da çalışır.
+await ctx.exposeFunction('__getWav', () => readFileSync(wav).toString('base64'))
+await ctx.addInitScript(() => {
+  localStorage.setItem('ezber:debug', '1')
+  navigator.mediaDevices.getUserMedia = async () => {
+    const ac = new AudioContext()
+    const bytes = Uint8Array.from(atob(await window.__getWav()), (c) => c.charCodeAt(0))
+    const src = ac.createBufferSource()
+    src.buffer = await ac.decodeAudioData(bytes.buffer)
+    const dest = ac.createMediaStreamDestination()
+    src.connect(dest)
+    window.__startAudio = () => src.start(ac.currentTime + 0.5)
+    return dest.stream
+  }
+})
+const page = await ctx.newPage()
+const logs = []
+page.on('console', (m) => ['error', 'warning'].includes(m.type()) && logs.push(`${m.type()}: ${m.text().slice(0, 300)}`))
+page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
+
+const marks = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-ayah]')].map((a) =>
+      [...a.querySelectorAll('[data-word]')]
+        .map((s) => {
+          const c = s.className
+          if (c.includes('decoration-wavy')) return 'A'
+          if (c.includes('text-error')) return 'Y'
+          if (c.includes('warning')) return 'E'
+          if (c.includes('text-info')) return 'T'
+          if (c.includes('text-highlighted')) return '.'
+          return '_'
+        })
+        .join(''),
+    ),
+  )
+const summary = () => page.locator('main h2 + p').first().innerText()
+
+async function home(storage = {}) {
+  await page.goto(base, { waitUntil: 'load' })
+  await page.evaluate((s) => Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v))), storage)
+  await page.reload({ waitUntil: 'load' })
+  await page.getByRole('button', { name: 'Okumaya başla' }).waitFor()
+}
+/** Okumayı başlatır ve sesi çalar; `finish()` ile bitirilir. */
+async function recite(file, seconds) {
+  wav = file
+  await page.getByRole('button', { name: 'Okumaya başla' }).click()
+  await page.getByRole('button', { name: 'Bitir' }).waitFor({ timeout: 240000 })
+  await page.evaluate(() => window.__startAudio())
+  await page.waitForTimeout(seconds * 1000)
+}
+async function finish() {
+  await page.getByRole('button', { name: 'Bitir' }).click()
+  await page.getByRole('button', { name: 'Tekrar oku' }).waitFor({ timeout: 30000 })
+}
+const fatiha = (fromAyah, toAyah) => ({ surah: 1, fromAyah, toAyah })
+
+try {
+  // 1. Telaffuz ayarı: anahtar kapsam seçimini açar, seçim saklanır.
+  await home({ 'ezber:last': fatiha(2, 2) })
+  check('kapsam seçimi anahtar kapalıyken gizli', (await page.getByText('Telaffuz kapsamı').count()) === 0)
+  await page.getByRole('switch', { name: 'Telaffuz denetimi' }).click()
+  await page.getByText('Telaffuz kapsamı').waitFor()
+  await page.getByRole('radio', { name: /Yalnız harf ve hareke/ }).click()
+  const stored = await page.evaluate(() => [
+    localStorage.getItem('ezber:pronunciation'),
+    localStorage.getItem('ezber:pronunciation-scope'),
+  ])
+  check('telaffuz ayarı saklandı', stored[0] === 'true' && stored[1] === 'letters', stored.join(' / '))
+
+  // 2. Hareke hatası: kelime mavi, dokununca açıklama, sonuçta not; puan değişmez.
+  await recite(vowelWav, 9)
+  check('okuma sırasında açıklamada Telaffuz var', await page.getByText('Telaffuz (dokun)').isVisible())
+  await finish()
+  const m2 = await marks()
+  check('hareke: ilk kelime telaffuz işaretli', m2[0] === 'T...', m2.join(' '))
+  const s2 = await summary()
+  check('hareke: 4/4 doğru, 0 hata, 1 not', /4\/4 kelime doğru · 0 hata · 1 telaffuz notu/.test(s2), s2)
+  await page.locator('[data-ayah] button[data-word]').first().click()
+  const tip = await page.locator('[data-test="word-info"]').innerText()
+  check('kelimeye dokununca açıklama', /Hareke · ötre yerine fetha/.test(tip), tip.replace(/\s+/g, ' '))
+  await page.keyboard.press('Escape')
+  const policy = await page.evaluate(() => window.__ezberEvents.filter((e) => e.type === 'checker').map((e) => e.errorClass))
+  check(
+    'kapsam "harf ve hareke": yalnız o sınıflar geldi',
+    policy.every((c) => /vowel|consonant|shadda/.test(c)),
+    policy.join(','),
+  )
+
+  // 3. Takıldığın yerler: atlanan ayet birikir, seçince aralık dolar, doğru okuyunca silinir.
+  await home({ 'ezber:last': fatiha(1, 7), 'ezber:pronunciation': false })
+  check('başta takıldığın yer yok', (await page.locator('[data-test="weak"]').count()) === 0)
+  await recite(skipWav, 50)
+  await finish()
+  const m3 = await marks()
+  check('atlama: yalnız 4. ayet atlandı', m3.join(' ') === '.... .... .. AAA .... ... .........', m3.join(' '))
+  await home()
+  const weak = page.locator('[data-test="weak"]')
+  const weakText = (await weak.innerText()).replace(/\s+/g, ' ')
+  check('takıldığın yerler: Fâtiha 4. ayet, 3 hata', /Fâtiha · 4\. ayet 3 hata/.test(weakText), weakText)
+  await weak.getByRole('button').first().click()
+  await page.getByRole('button', { name: 'Okumaya başla' }).click()
+  const title = await page.locator('main h1').innerText()
+  check('takıldığın yeri seçince o ayet açılır', title === 'Fâtiha · 4. ayet', title)
+
+  // 4. Çevrimdışı: model ve kabuk önbellekte, ağ kapalıyken sayfa açılır ve okuma çalışır.
+  await page.goto(base, { waitUntil: 'load' })
+  const sw = await page.evaluate(async () => {
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 15000))])
+    return { active: !!reg?.active, controlled: !!navigator.serviceWorker.controller }
+  })
+  check('service worker etkin ve sayfayı yönetiyor', sw.active && sw.controlled, JSON.stringify(sw))
+  const texts = await page.evaluate(async () => {
+    for (let i = 0; i < 40; i++) {
+      const n = (await (await caches.open('ezber-text')).keys()).length
+      if (n >= 114) return n
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    return (await (await caches.open('ezber-text')).keys()).length
+  })
+  check('114 sure metni önbellekte', texts === 114, String(texts))
+  // ORT çalışma zamanı ilk kez worker etkinken yüklenince önbelleğe girer: çevrimiçi kısa bir okuma.
+  await home({ 'ezber:last': fatiha(2, 2) })
+  await recite(vowelWav, 6)
+  await finish()
+  const ort = await page.evaluate(async () => (await (await caches.open('ezber-ort')).keys()).map((r) => r.url.split('/').pop()))
+  check(
+    'ORT çalışma zamanı önbellekte',
+    ort.some((f) => f.endsWith('.wasm')) && ort.some((f) => f.endsWith('.mjs')),
+    ort.join(', '),
+  )
+  await ctx.setOffline(true)
+  await home({ 'ezber:last': fatiha(1, 7) })
+  check('çevrimdışı: sayfa açıldı', await page.getByRole('button', { name: 'Okumaya başla' }).isVisible())
+  const icon = await page.evaluate(() => fetch('/manifest.webmanifest').then((r) => r.ok))
+  check('çevrimdışı: manifest önbellekten', icon)
+  await recite(fullWav, 55)
+  await finish()
+  const s4 = await summary()
+  check('çevrimdışı: tam okuma 29/29, 0 hata', /29\/29 kelime doğru · 0 hata/.test(s4), s4)
+  // Daha önce hiç açılmamış bir sure de çevrimdışı açılır (metin önbellekten).
+  const mulk = await page.evaluate(() => fetch('/text/67.json').then((r) => r.json()))
+  check('çevrimdışı: açılmamış sure metni var', mulk.ayahs?.length === 30)
+  await ctx.setOffline(false)
+
+  // 5. Doğru okuyunca takıldığın yer silinir (4. adımda 4. ayet doğru okundu).
+  await home()
+  const left = await page.locator('[data-test="weak"]').count()
+  check('doğru okuyunca takıldığın yer azaldı', left === 0 || /4\. ayet 2 hata/.test(await weak.innerText()))
+  const store = await page.evaluate(() => localStorage.getItem('ezber:weak'))
+  check('kayıt: kelime başına 3 hatadan 2 kaldı... ya da silindi', store === '{}' || !/"n":3/.test(store), store)
+} catch (e) {
+  failed++
+  console.log('İSTİSNA:', e.message.split('\n')[0])
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true }).catch(() => {})
+}
+console.log('konsol:', logs.length ? logs.join('\n') : 'temiz')
+await browser.close()
+console.log(failed ? `${failed} denetim başarısız` : 'hepsi geçti')
+process.exit(failed ? 1 : 0)

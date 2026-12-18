@@ -8,7 +8,9 @@ import SetupPanel from './components/SetupPanel.vue'
 import { useRecitation } from './composables/useRecitation'
 import { summarize } from './lib/progress'
 import type { Passage } from './lib/progress'
-import { lastPassage, pronunciation, remember } from './lib/storage'
+import { pronunciationPolicy } from './lib/pronunciation'
+import { lastPassage, pronunciation, pronunciationScope, remember, weak } from './lib/storage'
+import { updateWeak } from './lib/weak'
 import { passageLabel } from './lib/text'
 
 const rec = useRecitation()
@@ -34,7 +36,7 @@ function start(p: Passage) {
   reveal.value = false
   window.scrollTo({ top: 0 })
   withPronunciation.value = pronunciation.value
-  void rec.start(p, { pronunciation: withPronunciation.value })
+  void rec.start(p, { pronunciation: pronunciationPolicy(withPronunciation.value, pronunciationScope.value) })
 }
 
 function home() {
@@ -54,6 +56,7 @@ function next(p: Passage) {
 watch(status, (s) => {
   if (s === 'finished' && passage.value && summary.value) {
     remember({ ...passage.value, at: Date.now(), score: summary.value.score, mistakes: summary.value.mistakes })
+    if (progress.value) weak.value = updateWeak(weak.value, progress.value, Date.now())
   }
 })
 
@@ -188,7 +191,7 @@ const pill = computed<Pill | null>(() => {
           <span class="inline-flex items-center gap-1.5"><span class="w-4 border-b-2 border-error border-dotted" /> Atlandı</span>
           <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-warning/40" /> Eksik (geçildi)</span>
           <span v-if="withPronunciation" class="inline-flex items-center gap-1.5"
-            ><span class="size-3 rounded-sm bg-info/30" /> Telaffuz</span
+            ><span class="size-3 rounded-sm bg-info/30" /> Telaffuz (dokun)</span
           >
         </div>
       </div>

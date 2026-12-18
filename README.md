@@ -21,11 +21,17 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
 ## Nasıl çalışır
 
 - `src/composables/useRecitation.ts`: Tilawa oturumu. Model (`tilawa-v3-lite`, ~25 MB), referans (~8.5 MB) ve ORT WASM (~28 MB)
-  varsayılan olarak `https://tilawa.dev/v3/`'ten iner (CORS + CORP açık, sha256 denetimli), Tilawa onları Cache API'de tutar.
+  varsayılan olarak `https://tilawa.dev/v3/`'ten iner (CORS + CORP açık, sha256 denetimli); Tilawa modeli ve referansı Cache API'de tutar.
   Telemetri kapalıdır (`telemetry: false`). v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner.
 - Telaffuz Modu: kurulum ekranındaki "Telaffuz denetimi" anahtarı (`ezber:pronunciation`, varsayılan kapalı) oturumu
   `pronunciation: true` ile açar. Hareke, harf, şedde, med ve tecvid olayları `progress.ts`'te `notes`'a yazılır, kelime `pron`
-  işaretlenir, ezber puanı değişmez. Etiket ve açıklamalar `src/lib/pronunciation.ts`.
+  işaretlenir, ezber puanı değişmez. Etiket ve açıklamalar `src/lib/pronunciation.ts`. "Telaffuz kapsamı" med ve tecvid
+  notlarını kapatabilir (`ezber:pronunciation-scope`). Yanlış ya da notlu kelimeye dokununca açıklaması açılır.
+- `src/lib/weak.ts`: "Takıldığın yerler". Biten oturumda yanlış/atlanan kelimenin sayacı artar, doğru okunanınki azalır
+  (`ezber:weak`, yalnız tarayıcıda).
+- Çevrimdışı: `scripts/sw.template.js` derlemede `dist/sw.js` olur (`vite.config.ts` `serviceWorker` eklentisi). Kabuk, 114
+  sure metni ve ORT çalışma zamanı (Tilawa onu kendi önbelleğine almaz) saklanır; sayfa önce ağdan gelir, yeni sürüm
+  hemen görünür. `public/manifest.webmanifest` ile ana ekrana eklenebilir. Geliştirmede (`vp dev`) worker yoktur.
   iOS için `prepareMicrophone()` tıklama anında, ilk `await`'ten önce çağrılır.
 - `src/lib/progress.ts`: saf modül; Tilawa olaylarından kelime işaretleri (`hidden`, `read`, `wrong`, `omitted`, `due`).
   Kurallar dosyanın başında; 2.1'in `withdrawn` (yanlış başlangıç geri alınır) ve `due` (geçilen eksik erken gösterilir) olayları işlenir.
@@ -42,6 +48,8 @@ npm run build && npx wrangler dev --port 8799 --local
 node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [ekran.png]
 EVENTS=olaylar.json node scripts/e2e-wav.mjs ...   # motor olaylarını da kaydet
 PRON=1 node scripts/e2e-wav.mjs ...                # Telaffuz Modu açık (notlu kelimeler T)
+# Özellikler: telaffuz ayarı, kelime açıklaması, takıldığın yerler, çevrimdışı (service worker)
+node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı.wav>
 ```
 
 Tarayıcıda `localStorage.setItem('ezber:debug', '1')` motor olaylarını `window.__ezberEvents`'e yazar.

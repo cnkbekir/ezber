@@ -21,7 +21,12 @@ defineEmits<{ home: [] }>()
                 <span class="text-error underline decoration-wavy">dalgalı çizgili</span> görünür. Geçtiğiniz ama henüz
                 kesinleşmemiş eksikler <span class="text-warning font-medium">sarı</span> yanar; geri dönüp okursanız kalkar.
               </li>
-              <li>Bitirince sonucu ve hataların listesini görürsünüz.</li>
+              <li>
+                <b>Telaffuz denetimi</b>ni açarsanız hareke, harf, şedde, med ve tecvid notları
+                <span class="text-info font-medium">mavi</span> görünür; kelimeye dokununca açıklaması açılır. Bu notlar ezber
+                puanını değiştirmez.
+              </li>
+              <li>Bitirince sonucu ve hataların listesini görürsünüz. Tekrar eden hatalar "Takıldığın yerler"de birikir.</li>
             </ol>
             <p>
               Tanıma, <ULink to="https://tilawa.dev" target="_blank" class="text-primary">Tilawa</ULink> açık kaynak motoruyla
@@ -29,9 +34,9 @@ defineEmits<{ home: [] }>()
               tarayıcıda saklanır.
             </p>
             <p>
-              Motor kelime atlama, yanlış kelime ve fazla kelimeyi denetler; harf ve tecvid hatalarını denetlemez. Gürültülü
-              ortamda ya da çok hızlı okumada yanılabilir; sonucu bir öğretmenin yerine değil, tekrar için yardımcı olarak
-              kullanın.
+              Motor kelime atlama, yanlış kelime ve fazla kelimeyi denetler; telaffuz denetimi isteğe bağlıdır ve her hatayı
+              yakalamaz. Gürültülü ortamda, çok hızlı okumada ya da çocuk sesinde yanılabilir; sonucu bir öğretmenin yerine değil,
+              tekrar için yardımcı olarak kullanın.
             </p>
             <p class="text-dimmed">Kur'an metni: Tanzil Uthmani. Yazı tipi: Amiri Quran.</p>
           </template>

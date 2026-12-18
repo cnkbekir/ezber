@@ -1,7 +1,37 @@
 // Telaffuz notlarının Türkçe etiketi ve açıklaması. Saf modül (progress.test.ts dener).
 // Ses yanlışlarında `expected`/`observed` kelimenin fonem dizisidir: Arap harfleri, kısa ünlüler `a i u`, uzunlar `A I U`
 // (node_modules/@tilawa/core/dist/engine/pronunciation.js, MAKHARIJ_TABLE).
-import type { PronNote } from './progress'
+import type { PronunciationErrorClass } from '@tilawa/core'
+import type { Mistake, PronNote, ProgressState, WordRef } from './progress'
+
+/** `all`: bütün sınıflar. `letters`: yalnız hareke, uzun ünlü, harf ve şedde (med ve tecvid notları gösterilmez). */
+export type PronunciationScope = 'all' | 'letters'
+const LETTER_CLASSES: readonly PronunciationErrorClass[] = [
+  'short_vowel',
+  'long_vowel',
+  'vowel_length',
+  'consonant_h_ha',
+  'consonant_ain_hamza',
+  'consonant_sad_sin',
+  'consonant_dad_dal',
+  'consonant_ta_ta',
+  'consonant_qaf_kaf',
+  'consonant_dhal_zay',
+  'consonant_tha_sin',
+  'consonant_zha_dhal',
+  'consonant_kha_ha',
+  'consonant_shin_sin',
+  'missing_shadda',
+]
+
+/** Tilawa `SessionPolicy.pronunciation` değeri. */
+export function pronunciationPolicy(
+  enabled: boolean,
+  scope: PronunciationScope,
+): boolean | { classes: readonly PronunciationErrorClass[] } {
+  if (!enabled) return false
+  return scope === 'letters' ? { classes: LETTER_CLASSES } : true
+}
 
 const LABEL: Record<string, string> = {
   short_vowel: 'Hareke',
@@ -70,4 +100,22 @@ export function noteDetail(note: PronNote): string {
   const d = singleDiff(note.expected, note.observed)
   if (!d) return ''
   return d.got === null ? `${sound(d.want)} okunmadı` : `${sound(d.want)} yerine ${sound(d.got)}`
+}
+
+const same = (a: WordRef, b: WordRef) => a.surah === b.surah && a.ayah === b.ayah && a.word === b.word
+
+export interface WordInfo {
+  label: string
+  detail: string
+  /** Yanlış kelimede duyulan söz (Arapça). */
+  heard?: string
+}
+
+/** Bir kelimeye dokununca gösterilecek açıklamalar: yanlış kelimede ne duyulduğu ve telaffuz notları. */
+export function wordInfo(state: Pick<ProgressState, 'mistakes' | 'notes'>, at: WordRef): WordInfo[] {
+  const wrong: WordInfo[] = state.mistakes
+    .filter((m: Mistake) => m.kind === 'wrong' && same(m.at, at))
+    .map((m) => (m.observed ? { label: 'Yanlış', detail: 'Şöyle duyuldu:', heard: m.observed } : { label: 'Yanlış', detail: '' }))
+  const notes = state.notes.filter((n) => same(n.at, at)).map((n) => ({ label: noteLabel(n.errorClass), detail: noteDetail(n) }))
+  return [...wrong, ...notes]
 }

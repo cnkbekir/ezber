@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vite-plus/test'
 import { applyEvent, createProgress, defaultRange, summarize } from './progress'
 import type { ProgressState, TilawaEventLike } from './progress'
-import { noteDetail, noteLabel } from './pronunciation'
+import { noteDetail, noteLabel, pronunciationPolicy, wordInfo } from './pronunciation'
+import { updateWeak, weakAyahs } from './weak'
 import { detectSupport } from './support'
 import { SURAHS } from './surahs'
 
@@ -319,5 +320,77 @@ describe('telaffuz notları', () => {
       }),
     ).toBe('Kısa tutuldu: yaklaşık 2.4 hareke, en az 6 olmalı')
     expect(noteDetail({ id: 'f', errorClass: 'long_vowel', at, expected: 'abc', observed: 'xyz' })).toBe('')
+  })
+})
+
+test('telaffuz kapsamı', () => {
+  expect(pronunciationPolicy(false, 'all')).toBe(false)
+  expect(pronunciationPolicy(true, 'all')).toBe(true)
+  const letters = pronunciationPolicy(true, 'letters') as { classes: string[] }
+  expect(letters.classes).toContain('short_vowel')
+  expect(letters.classes).toContain('missing_shadda')
+  for (const c of ['madd_natural', 'tafkheem', 'ghunna', 'qalqalah']) expect(letters.classes).not.toContain(c)
+})
+
+test('kelime açıklaması', () => {
+  const s = run(
+    two(),
+    run_(1, 5, 1, 1),
+    chk('e1', 'confirmed', 'wrong_word', 1, 3, { observed: 'كلمة' }),
+    chk('p1', 'confirmed', 'missing_shadda', 1, 2),
+    chk('p2', 'confirmed', 'ghunna', 1, 2),
+  )
+  expect(wordInfo(s, ref(1, 2))).toEqual([
+    { label: 'Şedde', detail: 'Şedde okunmadı' },
+    { label: 'Gunne', detail: '' },
+  ])
+  expect(wordInfo(s, ref(1, 3))).toEqual([{ label: 'Yanlış', detail: 'Şöyle duyuldu:', heard: 'كلمة' }])
+  expect(wordInfo(s, ref(1, 1))).toEqual([])
+})
+
+describe('takıldığın yerler', () => {
+  const session = (...events: TilawaEventLike[]) => run(two(), run_(1, 9, 1, 1), ...events)
+  test('yanlış ve atlanan sayılır, okunmayan ve telaffuz notu sayılmaz', () => {
+    const s = session(
+      chk('e1', 'confirmed', 'wrong_word', 1, 3),
+      chk('e2', 'confirmed', 'omitted_word', 1, 5),
+      chk('p1', 'confirmed', 'short_vowel', 1, 7),
+    )
+    expect(updateWeak({}, s, 10)).toEqual({ '67:1:3': { n: 1, at: 10 }, '67:1:5': { n: 1, at: 10 } })
+  })
+  test('tekrar hata artırır, doğru okuma azaltır ve sıfırda siler', () => {
+    const bad = session(chk('e1', 'confirmed', 'wrong_word', 1, 3))
+    const twice = updateWeak(updateWeak({}, bad, 10), bad, 20)
+    expect(twice).toEqual({ '67:1:3': { n: 2, at: 20 } })
+    const once = updateWeak(twice, session(), 30)
+    expect(once).toEqual({ '67:1:3': { n: 1, at: 20 } })
+    expect(updateWeak(once, session(), 40)).toEqual({})
+    expect(twice).toEqual({ '67:1:3': { n: 2, at: 20 } }) // saf
+  })
+  test('başka pasajın kayıtlarına ve okunmayan kelimelere dokunmaz', () => {
+    const store = { '1:5:2': { n: 3, at: 1 }, '67:2:4': { n: 1, at: 1 } }
+    expect(updateWeak(store, session(), 50)).toEqual(store) // 2. ayet okunmadı
+  })
+  test('ayetlere göre sıralama', () => {
+    const store = {
+      '67:1:3': { n: 1, at: 5 },
+      '67:1:8': { n: 2, at: 9 },
+      '1:5:2': { n: 3, at: 1 },
+      '2:255:4': { n: 1, at: 7 },
+      bozuk: { n: 4, at: 1 },
+    }
+    expect(weakAyahs(store)).toEqual([
+      { surah: 67, ayah: 1, count: 3, at: 9 },
+      { surah: 1, ayah: 5, count: 3, at: 1 },
+      { surah: 2, ayah: 255, count: 1, at: 7 },
+    ])
+    expect(weakAyahs(store, 1)).toHaveLength(1)
+  })
+  test('depolama sınırı en yenileri tutar', () => {
+    const store = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`2:${i + 1}:1`, { n: 1, at: i }]))
+    const next = updateWeak(store, session(), 999)
+    expect(Object.keys(next)).toHaveLength(400)
+    expect(next['2:450:1']).toBeDefined()
+    expect(next['2:1:1']).toBeUndefined()
   })
 })

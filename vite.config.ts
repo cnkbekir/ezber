@@ -1,7 +1,33 @@
 import ui from '@nuxt/ui/vite'
 import vue from '@vitejs/plugin-vue'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, lazyPlugins } from 'vite-plus'
+import type { Plugin } from 'vite-plus'
+
+// dist/sw.js: scripts/sw.template.js'e derlemenin dosya listesi ve sürümü (listenin özeti) yazılır. Yalnız build'de;
+// geliştirmede service worker yoktur. Eski tarayıcılar için olan .woff yedekleri önbelleğe alınmaz.
+const SHELL_EXTRA = ['/', '/favicon.svg', '/manifest.webmanifest', '/icon-192.png']
+function serviceWorker(): Plugin {
+  return {
+    name: 'ezber-service-worker',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const files = Object.keys(bundle)
+        .filter((f) => f.startsWith('assets/') && !f.endsWith('.woff'))
+        .map((f) => `/${f}`)
+        .sort()
+      const precache = [...SHELL_EXTRA, ...files]
+      const version = createHash('sha256').update(JSON.stringify(precache)).digest('hex').slice(0, 12)
+      const source = readFileSync(new URL('./scripts/sw.template.js', import.meta.url), 'utf8')
+        .replaceAll('__VERSION__', version)
+        .replaceAll('__PRECACHE__', JSON.stringify(precache))
+      if (/__[A-Z]+__/.test(source)) this.error('sw.template.js: doldurulmamış yer tutucu')
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source })
+    },
+  }
+}
 
 export default defineConfig({
   fmt: {
@@ -11,7 +37,7 @@ export default defineConfig({
     ignorePatterns: ['public/text/**', 'auto-imports.d.ts', 'components.d.ts'],
   },
   lint: {
-    ignorePatterns: ['dist/**', 'public/**', 'auto-imports.d.ts', 'components.d.ts'],
+    ignorePatterns: ['dist/**', 'public/**', 'scripts/sw.template.js', 'auto-imports.d.ts', 'components.d.ts'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
     rules: { 'vite-plus/prefer-vite-plus-imports': 'error' },
     options: { typeAware: true, typeCheck: true },
@@ -31,6 +57,7 @@ export default defineConfig({
       theme: { colors: ['primary', 'neutral', 'success', 'warning', 'error', 'info'] },
       experimental: { componentDetection: true },
     }),
+    serviceWorker(),
   ]),
   resolve: {
     alias: {
