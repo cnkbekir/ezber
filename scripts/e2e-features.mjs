@@ -65,11 +65,15 @@ async function home(storage = {}) {
   await page.reload({ waitUntil: 'load' })
   await page.getByRole('button', { name: 'Okumaya başla' }).waitFor()
 }
-/** Okumayı başlatır ve sesi çalar; `finish()` ile bitirilir. */
-async function recite(file, seconds) {
+/**
+ * Okumayı başlatır ve sesi çalar; `finish()` ile bitirilir. `whileListening` dinleme başlar başlamaz çalışır: kısa pasaj
+ * bitince oturum kendiliğinden kapanır, okuma ekranındaki denetimler bekleme sonunu beklememeli.
+ */
+async function recite(file, seconds, whileListening) {
   wav = file
   await page.getByRole('button', { name: 'Okumaya başla' }).click()
   await page.getByRole('button', { name: 'Bitir' }).waitFor({ timeout: 240000 })
+  await whileListening?.()
   await page.evaluate(() => window.__startAudio())
   await page.waitForTimeout(seconds * 1000)
 }
@@ -95,8 +99,9 @@ try {
   check('telaffuz ayarı saklandı', stored[0] === 'true' && stored[1] === 'letters', stored.join(' / '))
 
   // 2. Hareke hatası: kelime mavi, dokununca açıklama, sonuçta not; puan değişmez.
-  await recite(vowelWav, 9)
-  check('okuma sırasında açıklamada Telaffuz var', await page.getByText('Telaffuz (dokun)').isVisible())
+  await recite(vowelWav, 9, async () =>
+    check('okuma sırasında açıklamada Telaffuz var', await page.getByText('Telaffuz (dokun)').isVisible()),
+  )
   await finish()
   const m2 = await marks()
   check('hareke: ilk kelime telaffuz işaretli', m2[0] === 'T...', m2.join(' '))

@@ -55,6 +55,9 @@ PRON=1 node scripts/e2e-wav.mjs ...                # Telaffuz Modu açık (notlu
 node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı.wav>
 ```
 
+Kayıtlar yerelde `e2e-wav/` altında tutulur (gitignore'da): `fatiha-tam.wav`, `fatiha-4-atlamali.wav`, `fatiha2-hareke.wav`.
+Pasaj tamamlanınca oturum kendiliğinden biter; betikler o durumda "Bitir"e basmaz.
+
 Tarayıcıda `localStorage.setItem('ezber:debug', '1')` motor olaylarını `window.__ezberEvents`'e yazar.
 
 ## Tilawa sürümü yükseltme

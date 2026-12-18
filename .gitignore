@@ -35,3 +35,6 @@ public/text
 # Nuxt UI tarafından üretilen tip bildirimleri
 auto-imports.d.ts
 components.d.ts
+
+# Uçtan uca deneme kayıtları (yerel; kari sesleri repoya girmez)
+e2e-wav
