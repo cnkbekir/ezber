@@ -14,8 +14,8 @@ import { updateWeak } from './lib/weak'
 import { passageLabel } from './lib/text'
 
 const rec = useRecitation()
-const { status, progress, text, level, loadPercent, loadStage, fromCache, errorDetail, startedAt, endedAt, completing, take } =
-  rec
+const { status, progress, text, level, loadPercent, loadStage, fromCache, errorDetail, startedAt, endedAt } = rec
+const { completing, interrupted, micLost, take } = rec
 const passage = ref<Passage | null>(null)
 const reveal = ref(false)
 // Oturum hangi modda başladıysa onunla sürer (ayar oturum sırasında değişmez, açıklama doğru kalsın).
@@ -55,7 +55,8 @@ function next(p: Passage) {
 }
 
 watch(status, (s) => {
-  if (s === 'finished' && passage.value && summary.value) {
+  // Hiçbir şey okunmadan bitirilen oturum geçmişe %0 olarak yazılmaz (aynı pasajın önceki sonucunu ezerdi).
+  if (s === 'finished' && passage.value && summary.value && !summary.value.empty) {
     remember({ ...passage.value, at: Date.now(), score: summary.value.score, mistakes: summary.value.mistakes })
     if (progress.value) weak.value = updateWeak(weak.value, progress.value, Date.now())
   }
@@ -76,6 +77,7 @@ const pill = computed<Pill | null>(() => {
     case 'listening': {
       if (completing.value)
         return { color: 'success', icon: 'i-lucide-circle-check', spin: false, text: 'Pasaj bitti, sonuçlanıyor…' }
+      if (interrupted.value) return { color: 'warning', icon: 'i-lucide-mic-off', spin: false, text: 'Mikrofon duraklatıldı' }
       const t = progress.value?.tracking
       if (t === 'following') return { color: 'success', icon: 'i-lucide-audio-lines', spin: false, text: 'Takip ediliyor' }
       if (t === 'lost') return { color: 'warning', icon: 'i-lucide-search', spin: false, text: 'Yer aranıyor…' }
@@ -130,7 +132,16 @@ const pill = computed<Pill | null>(() => {
               <UIcon :name="pill.icon" class="size-4" :class="pill.spin && 'animate-spin'" />
               {{ pill.text }}
             </UBadge>
-            <LevelMeter v-if="status === 'listening'" :db="level" :active="true" />
+            <UButton
+              v-if="interrupted"
+              size="xs"
+              color="warning"
+              variant="soft"
+              icon="i-lucide-mic"
+              label="Devam et"
+              @click="rec.resume()"
+            />
+            <LevelMeter v-else-if="status === 'listening'" :db="level" :active="true" />
             <span v-if="progress && !finished" class="ms-auto text-xs text-muted tabular-nums">%{{ done }}</span>
           </div>
           <UProgress v-if="status === 'loading'" :model-value="loadPercent" size="sm" />
@@ -172,6 +183,14 @@ const pill = computed<Pill | null>(() => {
           :actions="[{ label: 'Tekrar dene', icon: 'i-lucide-rotate-ccw', onClick: again }]"
         />
 
+        <UAlert
+          v-if="finished && micLost"
+          icon="i-lucide-mic-off"
+          color="warning"
+          variant="subtle"
+          title="Mikrofon bağlantısı kesildi"
+          description="Okuma o ana kadarki sonuçla bitirildi. Mikrofonu ya da kulaklığı kontrol edip tekrar okuyun."
+        />
         <ResultSummary
           v-if="finished && progress && text"
           :progress="progress"

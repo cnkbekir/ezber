@@ -27,6 +27,9 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
 - Otomatik bitiş: pasajda gizli kelime kalmayınca (`progress.ts` `isComplete`; okunan, hatalı, eksik ya da borçlu) oturum
   `AUTO_FINISH_MS` (2,5 sn) sonra kendiliğinden biter; bu sürede son kelimenin meddi ve onayları gelir. Bir kelime yeniden
   gizlenirse (`withdrawn`) geri sayım iptal olur. Motorun hiç işaretlemediği gizli kelime kalırsa "Bitir" gerekir.
+- Kesinti: Tilawa mikrofonun kesildiğini bildirmez; `useRecitation.ts` `watchMic` ses bağlamını ve kanalı izler. Ses durursa
+  (arama, arka plan) "Mikrofon duraklatıldı" ve "Devam et" çıkar, sayfaya dönünce kendiliğinden sürdürülür; kanal tümüyle
+  kapanırsa oturum o ana kadarki sonuçla biter. Oturum boyunca ekran açık tutulur (Screen Wake Lock).
 - Telaffuz Modu: kurulum ekranındaki "Telaffuz denetimi" anahtarı (`ezber:pronunciation`, varsayılan kapalı) oturumu
   `pronunciation: true` ile açar. Hareke, harf, şedde, med ve tecvid olayları `progress.ts`'te `notes`'a yazılır, kelime `pron`
   işaretlenir, ezber puanı değişmez. Etiket ve açıklamalar `src/lib/pronunciation.ts`. "Telaffuz kapsamı" med ve tecvid
@@ -51,7 +54,7 @@ npm run build && npx wrangler dev --port 8799 --local
 node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [ekran.png]
 EVENTS=olaylar.json node scripts/e2e-wav.mjs ...   # motor olaylarını da kaydet
 PRON=1 node scripts/e2e-wav.mjs ...                # Telaffuz Modu açık (notlu kelimeler T)
-# Özellikler: telaffuz ayarı, kelime açıklaması, takıldığın yerler, çevrimdışı (service worker)
+# Özellikler: ekran kilidi, mikrofon kesintisi, telaffuz ayarı, kelime açıklaması, takıldığın yerler, çevrimdışı (service worker)
 node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı.wav>
 ```
 

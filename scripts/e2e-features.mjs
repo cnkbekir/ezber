@@ -25,6 +25,30 @@ let wav = fullWav
 await ctx.exposeFunction('__getWav', () => readFileSync(wav).toString('base64'))
 await ctx.addInitScript(() => {
   localStorage.setItem('ezber:debug', '1')
+  // Kesinti denemesi: uygulamanın ses bağlamına ve kanalına dışarıdan erişim; ekran kilidi istekleri sayılır.
+  const NativeContext = window.AudioContext
+  window.__contexts = []
+  window.AudioContext = class extends NativeContext {
+    constructor(...args) {
+      super(...args)
+      window.__contexts.push(this)
+    }
+  }
+  window.__wake = { held: 0, requests: 0 }
+  Object.defineProperty(navigator, 'wakeLock', {
+    value: {
+      request: async () => {
+        window.__wake.held++
+        window.__wake.requests++
+        const lock = new EventTarget()
+        lock.type = 'screen'
+        lock.release = async () => {
+          window.__wake.held--
+        }
+        return lock
+      },
+    },
+  })
   navigator.mediaDevices.getUserMedia = async () => {
     const ac = new AudioContext()
     const bytes = Uint8Array.from(atob(await window.__getWav()), (c) => c.charCodeAt(0))
@@ -33,6 +57,7 @@ await ctx.addInitScript(() => {
     const dest = ac.createMediaStreamDestination()
     src.connect(dest)
     window.__startAudio = () => src.start(ac.currentTime + 0.5)
+    window.__track = dest.stream.getAudioTracks()[0]
     return dest.stream
   }
 })
@@ -86,6 +111,26 @@ async function finish() {
 const fatiha = (fromAyah, toAyah) => ({ surah: 1, fromAyah, toAyah })
 
 try {
+  // 0. Ekran kilidi, mikrofon kesintisi, boş oturum.
+  await home({ 'ezber:last': fatiha(1, 7) })
+  await page.getByRole('button', { name: 'Okumaya başla' }).click()
+  await page.getByRole('button', { name: 'Bitir' }).waitFor({ timeout: 240000 })
+  const wake = () => page.evaluate(() => window.__wake)
+  check('okurken ekran açık tutulur', (await wake()).held === 1, JSON.stringify(await wake()))
+  // prepareMicrophone() bağlamı getUserMedia'dan önce açar: ilk bağlam uygulamanınki.
+  await page.evaluate(() => window.__contexts[0].suspend())
+  await page.getByText('Mikrofon duraklatıldı').waitFor({ timeout: 5000 })
+  check('ses durunca uyarı çıkar', true)
+  await page.getByRole('button', { name: 'Devam et' }).click()
+  await page.getByText('Mikrofon duraklatıldı').waitFor({ state: 'detached', timeout: 5000 })
+  check('"Devam et" sesi sürdürür', (await page.evaluate(() => window.__contexts[0].state)) === 'running')
+  await page.evaluate(() => window.__track.dispatchEvent(new Event('ended')))
+  await page.getByText('Mikrofon bağlantısı kesildi').waitFor({ timeout: 30000 })
+  check('mikrofon gidince oturum sonuçla biter', await page.getByText('Okuma algılanmadı').isVisible())
+  check('bitince ekran kilidi bırakılır', (await wake()).held === 0, JSON.stringify(await wake()))
+  const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('ezber:history') ?? '[]').length)
+  check('okunmayan oturum geçmişe yazılmaz', hist === 0, String(hist))
+
   // 1. Telaffuz ayarı: anahtar kapsam seçimini açar, seçim saklanır.
   await home({ 'ezber:last': fatiha(2, 2) })
   check('kapsam seçimi anahtar kapalıyken gizli', (await page.getByText('Telaffuz kapsamı').count()) === 0)

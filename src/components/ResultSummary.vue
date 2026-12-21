@@ -13,6 +13,7 @@ const s = computed(() => summarize(props.progress))
 const next = computed(() => nextPassage(props.progress.passage))
 const color = computed(() => (s.value.score >= 90 ? 'success' : s.value.score >= 60 ? 'warning' : 'error'))
 const title = computed(() => {
+  if (s.value.empty) return 'Okuma algılanmadı'
   if (!s.value.mistakes && !s.value.unread) return s.value.notes ? 'Ezber tam, telaffuza dikkat' : 'Maşallah, hatasız!'
   if (s.value.score >= 90) return 'Çok iyi'
   if (s.value.score >= 60) return 'İyi gidiyor'
@@ -52,6 +53,7 @@ const word = (m: Pick<Mistake, 'at' | 'expected'>) => props.text.ayahs[m.at.ayah
         <svg viewBox="0 0 36 36" class="size-20 -rotate-90">
           <circle cx="18" cy="18" r="15.5" fill="none" class="stroke-accented" stroke-width="3" />
           <circle
+            v-if="s.score"
             cx="18"
             cy="18"
             r="15.5"
@@ -69,10 +71,13 @@ const word = (m: Pick<Mistake, 'at' | 'expected'>) => props.text.ayahs[m.at.ayah
       <div class="space-y-1">
         <h2 class="text-xl font-semibold text-highlighted">{{ title }}</h2>
         <p class="text-sm text-muted tabular-nums">
-          {{ s.read }}/{{ s.total }} kelime doğru · {{ s.mistakes }} hata<template v-if="s.unread">
-            · {{ s.unread }} okunmadı</template
-          ><template v-if="s.notes"> · {{ s.notes }} telaffuz notu</template
-          ><template v-if="duration"> · {{ duration }}</template>
+          <template v-if="s.empty">Mikrofona yakın ve normal hızda okuyun. Bu deneme son okumalara yazılmadı.</template>
+          <template v-else
+            >{{ s.read }}/{{ s.total }} kelime doğru · {{ s.mistakes }} hata<template v-if="s.unread">
+              · {{ s.unread }} okunmadı</template
+            ><template v-if="s.notes"> · {{ s.notes }} telaffuz notu</template
+            ><template v-if="duration"> · {{ duration }}</template></template
+          >
         </p>
       </div>
     </div>

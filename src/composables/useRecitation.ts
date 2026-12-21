@@ -2,6 +2,7 @@
 // ORT WASM varsayılan olarak https://tilawa.dev/v3/'ten iner (CORS + CORP açık, sha256 denetimli). Modeli ve referansı
 // Tilawa Cache API'de, ORT çalışma zamanını service worker (scripts/sw.template.js) tutar: ikinci açılışta indirme yok. v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner; yalnız Telaffuz
 // Modu açık oturumlarda (`pronunciation: true`) kullanılır.
+import { useWakeLock } from '@vueuse/core'
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Microphone, PreparedMicrophone, Tilawa } from '@tilawa/core/web'
 import type { SessionPolicy, TilawaSession } from '@tilawa/core'
@@ -76,6 +77,10 @@ export function useRecitation() {
   const endedAt = ref<number | null>(null)
   /** Pasaj bitti, oturum AUTO_FINISH_MS sonra kendiliğinden kapanacak. */
   const completing = ref(false)
+  /** Dinlerken ses akışı durdu (telefon araması, arka plana geçiş, sistemin sessize alması); dönünce sürer. */
+  const interrupted = ref(false)
+  /** Mikrofon oturum sırasında tümüyle gitti (izin kaldırıldı, kulaklık çıktı): oturum o ana kadarki sonuçla bitti. */
+  const micLost = ref(false)
   /** Hata ayıklama kaydı (`ezber:debug`): son oturumun sesi ve olayları, sonuç ekranından indirilir. */
   const take = shallowRef<TakeRecorder | null>(null)
 
@@ -85,6 +90,7 @@ export function useRecitation() {
   let mic: Microphone | null = null
   let unsubscribe: (() => void) | null = null
   let autoFinish: ReturnType<typeof setTimeout> | null = null
+  let micWatch: { resume: () => void; stop: () => void } | null = null
 
   function cancelAutoFinish() {
     if (autoFinish) clearTimeout(autoFinish)
@@ -107,6 +113,41 @@ export function useRecitation() {
       if (gen === generation) void finish()
     }, AUTO_FINISH_MS)
   })
+
+  /** Tilawa mikrofonun kesildiğini bildirmez: ses bağlamı ve kanal buradan izlenir. */
+  function watchMic(context: AudioContext, track: MediaStreamTrack | undefined) {
+    const off = new AbortController()
+    const { signal } = off
+    const update = () => {
+      interrupted.value = context.state !== 'running' || !!track?.muted
+    }
+    const resume = () => {
+      if (context.state !== 'running') void context.resume().catch(() => {})
+    }
+    context.addEventListener('statechange', update, { signal })
+    track?.addEventListener('mute', update, { signal })
+    track?.addEventListener('unmute', update, { signal })
+    const lost = () => {
+      micLost.value = true
+      void finish()
+    }
+    track?.addEventListener('ended', lost, { signal })
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && resume(), { signal })
+    micWatch = {
+      resume,
+      stop: () => {
+        off.abort()
+        interrupted.value = false
+      },
+    }
+    update()
+    if (track?.readyState === 'ended') lost()
+  }
+
+  function unwatchMic() {
+    micWatch?.stop()
+    micWatch = null
+  }
 
   function loadTilawa(): Promise<Tilawa> {
     tilawaPromise ??= webModulePromise()
@@ -134,6 +175,7 @@ export function useRecitation() {
 
   function teardown() {
     cancelAutoFinish()
+    unwatchMic()
     unsubscribe?.()
     unsubscribe = null
     const m = mic
@@ -150,6 +192,16 @@ export function useRecitation() {
   }
 
   const busy = () => ['loading', 'ready', 'listening', 'finishing'].includes(status.value)
+
+  // Okuyan ekrana dokunmaz: ekran kapanırsa telefon mikrofonu da keser. İndirme dahil oturum boyunca ekran açık kalır.
+  const wakeLock = useWakeLock()
+  watch(busy, async (on) => {
+    try {
+      if (!on) return await wakeLock.release()
+      await wakeLock.request('screen')
+      if (!busy()) await wakeLock.release()
+    } catch {} // pil tasarrufu vb. izin vermeyebilir; okuma yine çalışır
+  })
 
   /**
    * "Başla" tıklamasında çağrılır. iOS Safari mikrofonu yalnız dokunma anında açar: prepareMicrophone() ilk await'ten
@@ -170,6 +222,7 @@ export function useRecitation() {
     status.value = 'loading'
     startedAt.value = null
     endedAt.value = null
+    micLost.value = false
     take.value?.stop()
     take.value = null
     let prepared: PreparedMicrophone | null = null
@@ -208,8 +261,11 @@ export function useRecitation() {
         return
       }
       mic = m
+      const track = (await p.stream).getAudioTracks()[0]
+      if (stale()) return // teardown() mikrofonu kapattı
       startedAt.value = Date.now()
       status.value = 'listening'
+      watchMic(p.context, track)
     } catch (e) {
       if (stale()) return
       teardown()
@@ -227,6 +283,7 @@ export function useRecitation() {
   async function finish(): Promise<void> {
     if (status.value !== 'listening') return
     cancelAutoFinish()
+    unwatchMic()
     const gen = generation
     status.value = 'finishing'
     const m = mic
@@ -252,6 +309,7 @@ export function useRecitation() {
     teardown()
     take.value?.stop()
     take.value = null
+    micLost.value = false
     progress.value = null
     status.value = 'idle'
   }
@@ -281,11 +339,15 @@ export function useRecitation() {
     startedAt,
     endedAt,
     completing,
+    interrupted,
+    micLost,
     take,
     saveTake,
     preload,
     start,
     finish,
+    /** Kesilen sesi sürdürür; iOS bunu yalnız dokunma anında kabul edebilir. */
+    resume: () => micWatch?.resume(),
     reset,
   }
 }
