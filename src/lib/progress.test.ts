@@ -205,6 +205,36 @@ describe('borç (due)', () => {
     const s = run(two(), e)
     expect(run(s, e)).toBe(s)
   })
+  // 2. ayet atlanıp 3. ayetten devam edildi, motor 2. ayeti borç olarak gösterdi.
+  const owedAyah = () =>
+    run(three(), run_(1, 9, 1, 1), run_(3, 2, 3, 1), chk('k', 'suspected', 'skipped_passage', 2, 1, { due: true }))
+  test.each(['resolved', 'uncertain'] as const)('atlanan ayete dönülüp okundu, %s: ayet okundu kalır', (state) => {
+    const s = run(owedAyah(), run_(2, 11, 2, 1), chk('k', state, 'skipped_passage', 2, 1))
+    expect(all(s.marks[1], 'read')).toBe(true)
+    expect(s.owed).toEqual({})
+  })
+  test.each(['resolved', 'uncertain'] as const)('atlanan ayetin yalnız başı okundu, %s: gerisi yeniden gizlenir', (state) => {
+    const s = run(owedAyah(), run_(2, 4, 2, 1), chk('k', state, 'skipped_passage', 2, 1))
+    expect(all(s.marks[1]!.slice(0, 4), 'read')).toBe(true)
+    expect(all(s.marks[1]!.slice(4), 'hidden')).toBe(true)
+  })
+  test('borçtan sonra sıçrama aralığı büyürse işaretler bozulmaz', () => {
+    const owed = run(two(), run_(1, 3, 1, 1), chk('k', 'suspected', 'skipped_passage', 1, 5, { due: true }), run_(2, 9, 2, 8))
+    const s = run(owed, chk('k', 'uncertain', 'skipped_passage', 1, 5))
+    expect(s.marks[0]).toEqual(['read', 'read', 'read', ...Array(6).fill('hidden')])
+    expect(s.marks[1]!.slice(0, 7)).toEqual(Array(7).fill('hidden'))
+    expect(isComplete(s)).toBe(false)
+  })
+  test('başa dönülse de onaylanan atlama borcun tamamını kapsar', () => {
+    const s = run(owedAyah(), run_(1, 2, 1, 1), chk('k', 'confirmed', 'skipped_passage', 2, 1))
+    expect(all(s.marks[1], 'omitted')).toBe(true)
+  })
+  test('örtüşen borçlardan biri kapanınca diğeri görünür kalır', () => {
+    const both = run(owedAyah(), chk('d', 'suspected', 'omitted_word', 2, 3, { due: true }))
+    const s = run(both, chk('k', 'uncertain', 'skipped_passage', 2, 1))
+    expect(s.marks[1]!.slice(0, 4)).toEqual(['hidden', 'hidden', 'due', 'hidden'])
+    expect(run(s, chk('d', 'uncertain', 'omitted_word', 2, 3)).marks[1]![2]).toBe('hidden')
+  })
 })
 
 describe('atlanan pasaj', () => {
@@ -289,7 +319,9 @@ describe('atlanan pasaj', () => {
 
 test('özet', () => {
   const s = run(two(), run_(1, 9, 1, 1), chk('e', 'confirmed', 'wrong_word', 1, 5))
-  expect(summarize(s)).toEqual({ total: 20, read: 8, unread: 11, mistakes: 1, notes: 0, score: 40 })
+  expect(summarize(s)).toEqual({ total: 20, read: 8, unread: 11, mistakes: 1, notes: 0, empty: false, score: 40 })
+  expect(summarize(two()).empty).toBe(true)
+  expect(summarize(run(two(), chk('e', 'confirmed', 'skipped_passage', 1, 1))).empty).toBe(false)
 })
 
 test('sure listesi', () => {

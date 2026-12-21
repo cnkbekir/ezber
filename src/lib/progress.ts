@@ -48,6 +48,14 @@ export interface PronNote {
   observed?: string
   madd?: MaddDetail
 }
+/** Onaylanmamış eksik: işaretlenen aralık [from, to] (düz indeks) ve altındaki işaretler. */
+export interface Debt {
+  mistake: Mistake
+  from: number
+  to: number
+  /** Aralıktaki kelimelerin borç olmasaydı taşıyacağı işaretler; okuyucu geri dönüp okudukça güncellenir. */
+  under: WordMark[]
+}
 export interface ProgressState {
   passage: Passage
   /** [ayah - fromAyah][word - 1] */
@@ -57,8 +65,8 @@ export interface ProgressState {
   mistakes: Mistake[]
   /** Onaylanmış telaffuz notları (Telaffuz Modu), geliş sırasıyla. */
   notes: PronNote[]
-  /** Henüz onaylanmamış ama okuyucunun geçtiği eksikler (due); id → işaretten önceki durum. */
-  owed: Record<string, { mistake: Mistake; before: WordMark[] }>
+  /** Henüz onaylanmamış ama okuyucunun geçtiği eksikler (due), olay id'siyle. */
+  owed: Record<string, Debt>
   /** En ileri kilitli konumun düz indeksi (ayetler uç uca). */
   last: number | null
   /** Son kilitli kelime (ekranı ona kaydırmak için). */
@@ -137,22 +145,41 @@ function indexOf(state: ProgressState, ref: WordRef | undefined): number | null 
 
 const total = (state: ProgressState) => state.marks.reduce((n, row) => n + row.length, 0)
 
-function getFlat(marks: WordMark[][], from: number, to: number): WordMark[] {
-  return marks.flat().slice(from, to + 1)
-}
-
 /** marks'ı yerinde değiştirir; `only` verilirse yalnız o işaretteki kelimeler değişir. */
-function setFlat(marks: WordMark[][], from: number, to: number, mark: WordMark | WordMark[], only?: WordMark) {
+function setFlat(marks: WordMark[][], from: number, to: number, mark: WordMark, only?: WordMark) {
   let n = 0
   for (const row of marks) {
     for (let w = 0; w < row.length; w++, n++) {
       if (n < from || n > to || (only && row[w] !== only)) continue
-      row[w] = Array.isArray(mark) ? mark[n - from]! : mark
+      row[w] = mark
     }
   }
 }
 
 const cloneMarks = (marks: WordMark[][]) => marks.map((row) => row.slice())
+
+/** Borçların altındaki `only` işaretli kelimeleri [from, to] aralığında `mark` yapar (ekranda borç görünmeye devam eder). */
+function setUnder(owed: ProgressState['owed'], from: number, to: number, mark: WordMark, only: WordMark): ProgressState['owed'] {
+  return Object.fromEntries(
+    Object.entries(owed).map(([id, d]) => [
+      id,
+      { ...d, under: d.under.map((m, k) => (m === only && d.from + k >= from && d.from + k <= to ? mark : m)) },
+    ]),
+  )
+}
+
+/** Borcu kapatır: başka borcun örtmediği kelimeler altındaki işarete döner. */
+function closeDebt(state: ProgressState, id: string): ProgressState {
+  const { [id]: debt, ...owed } = state.owed
+  if (!debt) return state
+  const marks = cloneMarks(state.marks)
+  const others = Object.values(owed)
+  debt.under.forEach((mark, k) => {
+    const i = debt.from + k
+    if (!others.some((d) => i >= d.from && i <= d.to)) setFlat(marks, i, i, mark, 'due')
+  })
+  return { ...state, marks, owed }
+}
 
 /** Hatanın işaretlediği aralık: atlanan pasajda sıçrama boşluğu, diğerlerinde tek kelime. */
 function markedRange(state: ProgressState, m: Mistake): [number, number] | null {
@@ -222,20 +249,23 @@ function applyPosition(state: ProgressState, event: Extract<TilawaEventLike, { t
     else gaps = [...gaps, [prev + 1, start - 1]]
   }
   setFlat(marks, from, word, 'read', 'hidden')
+  let owed = setUnder(state.owed, from, word, 'read', 'hidden')
   let runs = state.runs.at(-1) === start ? state.runs : [...state.runs, start]
   // 2.1 declaredMove: önce açılan ama okunmamış kelimeler yeniden gizlenir (hata işaretlerine dokunulmaz).
   let last = Math.max(word, prev)
   if (event.withdrawn?.length) {
     for (const ref of event.withdrawn) {
       const i = indexOf(state, ref)
-      if (i !== null) setFlat(marks, i, i, 'hidden', 'read')
+      if (i === null) continue
+      setFlat(marks, i, i, 'hidden', 'read')
+      owed = setUnder(owed, i, i, 'hidden', 'read')
     }
     // İlerleme artık okuyucunun gerçekten okuduğu koşudan sayılır; geri çekilen bölümdeki eski boşluklar geçersiz.
     last = word
     gaps = gaps.filter(([a]) => a >= start)
     runs = [start]
   }
-  return { ...state, marks, tracking: 'following', last, current: top!.word, gaps, runs }
+  return { ...state, marks, tracking: 'following', last, current: top!.word, gaps, runs, owed }
 }
 
 /** Notu olan kelimeler `read` ise `pron` olur, notu kalmayan `pron` kelimeler `read`'e döner (hata işaretlerine dokunmaz). */
@@ -282,25 +312,30 @@ function applyChecker(state: ProgressState, event: Extract<TilawaEventLike, { ty
     const mistake = toMistake(event, kind)
     const range = markedRange(state, mistake)
     if (!range) return state
+    const [from, to] = range
+    // Kelime zaten başka bir borcun içindeyse altındaki işaret o borçtan alınır.
+    const debts = Object.values(state.owed)
+    const under = state.marks
+      .flat()
+      .slice(from, to + 1)
+      .map((mark, k) => {
+        const i = from + k
+        const debt = mark === 'due' ? debts.find((d) => i >= d.from && i <= d.to) : undefined
+        return debt ? debt.under[i - debt.from]! : mark
+      })
     const marks = cloneMarks(state.marks)
-    const before = getFlat(marks, range[0], range[1])
-    setFlat(marks, range[0], range[1], 'due')
-    return { ...state, marks, owed: { ...state.owed, [event.id]: { mistake, before } } }
+    setFlat(marks, from, to, 'due')
+    return { ...state, marks, owed: { ...state.owed, [event.id]: { mistake, from, to, under } } }
   }
 
-  // Borç kaydını kapat: onayda omitted olur, düzeltme/belirsizlikte işaretten önceki duruma döner
-  // (düzeltmede kelime okunmuştur).
-  let next = state
-  if (owed) {
-    const rest = { ...state.owed }
-    delete rest[event.id]
-    const marks = cloneMarks(state.marks)
-    const range = markedRange(state, owed.mistake)
-    if (range) {
-      if (event.state === 'resolved') setFlat(marks, range[0], range[1], 'read', 'due')
-      else if (event.state === 'uncertain') setFlat(marks, range[0], range[1], owed.before)
-    }
-    next = { ...state, marks, owed: rest }
+  // Borç kapanır: kelimeler altındaki işarete döner (arada okunan `read`, gerisi yeniden gizli). Tek kelimelik eksik
+  // düzeltildiyse o kelime okunmuştur. Atlanan bölümde `resolved` bütün bölümün okunduğunu göstermez (motor onu örtüşen
+  // başka bir atlama için de gönderir): yalnız takipçinin gördüğü kelimeler açılır.
+  let next = closeDebt(state, event.id)
+  if (owed && event.state === 'resolved' && kind === 'omitted') {
+    const marks = cloneMarks(next.marks)
+    setFlat(marks, owed.from, owed.to, 'read', 'hidden')
+    next = { ...next, marks }
   }
 
   if (event.state === 'confirmed') {
@@ -311,6 +346,8 @@ function applyChecker(state: ProgressState, event: Extract<TilawaEventLike, { ty
     if (range) {
       setFlat(marks, range[0], range[1], MARK[kind]!)
       if (kind === 'skipped') revealGapRest(next, marks, mistake, range[1])
+      // Aralık borçtan bu yana daraldıysa (okuyucu başa döndü) borcun okunmamış kelimeleri de atlanmıştır.
+      if (owed && owed.to > range[1]) setFlat(marks, range[1] + 1, owed.to, MARK[kind]!, 'hidden')
     }
     return { ...next, marks, mistakes: [...next.mistakes, mistake] }
   }
@@ -344,6 +381,8 @@ export interface Summary {
   mistakes: number
   /** Telaffuz notu sayısı; skoru etkilemez. */
   notes: number
+  /** Oturumda hiç kelime okunmadı ve hata bulunmadı: ses gelmemiş ya da hemen bitirilmiş. */
+  empty: boolean
   /** 0-100: okunan ve hatasız kelimelerin oranı. */
   score: number
 }
@@ -359,6 +398,7 @@ export function summarize(state: ProgressState): Summary {
     unread: count('hidden'),
     mistakes: state.mistakes.length,
     notes: state.notes.length,
+    empty: !read && !state.mistakes.length,
     score: n ? Math.round((read / n) * 100) : 0,
   }
 }
