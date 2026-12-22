@@ -70,5 +70,14 @@ export default defineConfig({
   build: {
     // Tilawa motoru ve onnxruntime-web ayrı parçada; ilk ekran onları beklemez.
     chunkSizeWarningLimit: 1200,
+    // Ad kalıbı varsayılandan (`[name]-[hash]`) bilerek farklı: 22.12.2026 yayınında bazı tarayıcılar eski adlar altında HTML'yi
+    // bir yıllığına saklamış olabilir. Varsayılana döndürme; içerik aynı kalırsa o adlar geri gelir.
+    rolldownOptions: {
+      output: {
+        entryFileNames: 'assets/[name].[hash].js',
+        chunkFileNames: 'assets/[name].[hash].js',
+        assetFileNames: 'assets/[name].[hash][extname]',
+      },
+    },
   },
 })
