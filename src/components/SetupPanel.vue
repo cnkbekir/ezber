@@ -119,6 +119,7 @@ const scoreColor = (s: number) => (s >= 90 ? 'success' : s >= 60 ? 'warning' : '
             size="xl"
             class="w-full"
             icon="i-lucide-book-open"
+            :ui="{ itemTrailing: 'self-center' }"
             :search-input="{ placeholder: 'Sure adı ya da numarası…', icon: 'i-lucide-search' }"
           >
             <template #item-trailing="{ item }">

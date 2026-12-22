@@ -2,9 +2,10 @@
 // Mikrofon yerine WAV çalınır (e2e-wav.mjs gibi), gerisi gerçek motor ve gerçek service worker.
 // Kullanım: npm run build && npx wrangler dev --port 8799 --local
 //           node scripts/e2e-features.mjs <tam.wav> <atlamalı.wav> <hareke.wav> [adres]
+// Ortam: BROWSER=webkit, TILAWA_CACHE=1 (e2e-env.mjs), PART=1|2|3.
 // tam.wav: Fâtiha 1-7 hatasız; atlamalı.wav: aynısı, 4. ayet yok; hareke.wav: Fâtiha 2, "الحمدَ" (fetha ile).
 import { readFileSync } from 'node:fs'
-import { chromium } from 'playwright'
+import { cacheTilawa, launch, micPermission } from './e2e-env.mjs'
 
 const [fullWav, skipWav, vowelWav, base = 'http://localhost:8799'] = process.argv.slice(2)
 if (!vowelWav) {
@@ -18,8 +19,9 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'TAMAM ' : 'HATA  '} ${name}${detail ? ` (${detail})` : ''}`)
 }
 
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
-const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, permissions: ['microphone'] })
+const browser = await launch()
+const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, ...micPermission })
+const uncacheTilawa = await cacheTilawa(ctx)
 let wav = fullWav
 // Ses ağdan değil betikten gelir: çevrimdışı adımda da çalışır.
 await ctx.exposeFunction('__getWav', () => readFileSync(wav).toString('base64'))
@@ -49,7 +51,8 @@ await ctx.addInitScript(() => {
       },
     },
   })
-  navigator.mediaDevices.getUserMedia = async () => {
+  // Prototipten: WebKit navigator.mediaDevices nesnesine yazılanı koruyamıyor.
+  MediaDevices.prototype.getUserMedia = async () => {
     const ac = new AudioContext()
     const bytes = Uint8Array.from(atob(await window.__getWav()), (c) => c.charCodeAt(0))
     const src = ac.createBufferSource()
@@ -234,6 +237,7 @@ async function part2() {
     ort.some((f) => f.endsWith('.wasm')) && ort.some((f) => f.endsWith('.mjs')),
     ort.join(', '),
   )
+  await uncacheTilawa()
   await ctx.setOffline(true)
   await home({ 'ezber:last': fatiha(1, 7) })
   check('çevrimdışı: sayfa açıldı', await page.getByRole('button', { name: 'Okumaya başla' }).isVisible())
@@ -266,13 +270,13 @@ async function part3() {
   }
   const failMic = (p, name) =>
     p.addInitScript((n) => {
-      navigator.mediaDevices.getUserMedia = async () => {
+      MediaDevices.prototype.getUserMedia = async () => {
         throw new DOMException('raw english', n)
       }
     }, name)
   const okMic = (p) =>
     p.addInitScript(() => {
-      navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream
+      MediaDevices.prototype.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream
     })
   const begin = async (p) => {
     await p.goto(base, { waitUntil: 'load' })

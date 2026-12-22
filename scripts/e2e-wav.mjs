@@ -2,7 +2,7 @@
 // PRON=1 Telaffuz Modu'nu açar. Kullanım: npm run build && npx wrangler dev --port 8799 --local
 //           node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [çıktı.png] [adres]
 import { readFileSync } from 'node:fs'
-import { chromium } from 'playwright'
+import { cacheTilawa, launch, micPermission } from './e2e-env.mjs'
 
 const [wav, surah, from, to, waitSec, png, base = 'http://localhost:8799'] = process.argv.slice(2)
 if (!wav || !to) {
@@ -10,18 +10,27 @@ if (!wav || !to) {
   process.exit(2)
 }
 
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
-const ctx = await browser.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, permissions: ['microphone'] })
+const browser = await launch()
+// Service worker burada kapalı (e2e-features.mjs'te denenir): WebKit'te onun istekleri betiğe uğramaz.
+const ctx = await browser.newContext({
+  viewport: { width: 430, height: 932 },
+  deviceScaleFactor: 2,
+  serviceWorkers: 'block',
+  ...micPermission,
+})
+await cacheTilawa(ctx)
 const page = await ctx.newPage()
-await page.route('**/__test-audio.wav', (r) => r.fulfill({ body: readFileSync(wav), contentType: 'audio/wav' }))
+// Ses ağdan değil betikten gelir.
+await page.exposeFunction('__getWav', () => readFileSync(wav).toString('base64'))
 await page.addInitScript(
   ([p, pron]) => {
     localStorage.setItem('ezber:last', JSON.stringify(p))
     if (pron) localStorage.setItem('ezber:pronunciation', 'true')
     localStorage.setItem('ezber:debug', '1')
-    navigator.mediaDevices.getUserMedia = async () => {
+    MediaDevices.prototype.getUserMedia = async () => {
       const ac = new AudioContext()
-      const buf = await ac.decodeAudioData(await (await fetch('/__test-audio.wav')).arrayBuffer())
+      const bytes = Uint8Array.from(atob(await window.__getWav()), (c) => c.charCodeAt(0))
+      const buf = await ac.decodeAudioData(bytes.buffer)
       const src = ac.createBufferSource()
       src.buffer = buf
       const dest = ac.createMediaStreamDestination()
@@ -34,7 +43,13 @@ await page.addInitScript(
   [{ surah: Number(surah), fromAyah: Number(from), toAyah: Number(to) }, process.env.PRON === '1'],
 )
 const logs = []
-page.on('console', (m) => ['error', 'warning'].includes(m.type()) && logs.push(`${m.type()}: ${m.text().slice(0, 300)}`))
+page.on(
+  'console',
+  (m) =>
+    ['error', 'warning'].includes(m.type()) &&
+    !/blocked by Playwright/.test(m.text()) &&
+    logs.push(`${m.type()}: ${m.text().slice(0, 300)}`),
+)
 page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
 
 await page.goto(base, { waitUntil: 'networkidle' })

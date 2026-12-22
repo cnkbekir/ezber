@@ -179,7 +179,7 @@ const pill = computed<Pill | null>(() => {
           color="error"
           variant="subtle"
           title="Mikrofon izni verilmedi"
-          description="Adres çubuğundaki simgeden bu site için mikrofona izin verin, sonra tekrar deneyin."
+          description='"Tekrar dene"ye basın, tarayıcı izni yeniden sorabilir. Sormazsa adres çubuğundaki simgeden ya da tarayıcı ayarlarından bu site için mikrofona izin verin.'
           :actions="[{ label: 'Tekrar dene', icon: 'i-lucide-rotate-ccw', onClick: again }]"
         />
         <UAlert

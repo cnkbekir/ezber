@@ -63,6 +63,7 @@ EVENTS=olaylar.json node scripts/e2e-wav.mjs ...   # motor olaylarını da kayde
 PRON=1 node scripts/e2e-wav.mjs ...                # Telaffuz Modu açık (notlu kelimeler T)
 # Özellikler: ekran kilidi, mikrofon kesintisi, telaffuz ayarı, kelime açıklaması, takıldığın yerler, çevrimdışı (service worker)
 node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı.wav>   # PART=1 / 2 / 3: tek bölüm (3: açılış hataları, model inmez)
+# İki betikte de: BROWSER=webkit Safari motoruyla koşar; TILAWA_CACHE=1 model dosyalarını e2e-wav/.tilawa'da saklar
 ```
 
 Kayıtlar yerelde `e2e-wav/` altında tutulur (gitignore'da): `fatiha-tam.wav`, `fatiha-4-atlamali.wav`, `fatiha2-hareke.wav`.
