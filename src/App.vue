@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { useEventListener } from '@vueuse/core'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import AppHeader from './components/AppHeader.vue'
 import LevelMeter from './components/LevelMeter.vue'
 import PassageText from './components/PassageText.vue'
@@ -32,7 +33,11 @@ const done = computed(() => {
 })
 const durationMs = computed(() => (startedAt.value && endedAt.value ? endedAt.value - startedAt.value : null))
 
+// Okuma ekranı tarayıcı geçmişinde bir adımdır: telefonun geri tuşu uygulamayı kapatmaz, kuruluma döner.
+const inSessionEntry = () => (history.state as { ezber?: string } | null)?.ezber === 'session'
+
 function start(p: Passage) {
+  if (!inSessionEntry()) history.pushState({ ezber: 'session' }, '')
   passage.value = p
   reveal.value = false
   window.scrollTo({ top: 0 })
@@ -40,10 +45,19 @@ function start(p: Passage) {
   void rec.start(p, { pronunciation: pronunciationPolicy(withPronunciation.value, pronunciationScope.value) })
 }
 
-function home() {
+function close() {
   rec.reset()
   passage.value = null
 }
+
+function home() {
+  if (!passage.value) return
+  close()
+  if (inSessionEntry()) history.back()
+}
+useEventListener(window, 'popstate', () => passage.value && close())
+
+const passageText = useTemplateRef('passageText')
 
 function again() {
   if (passage.value) start({ ...passage.value })
@@ -199,6 +213,7 @@ const pill = computed<Pill | null>(() => {
           @again="again"
           @next="next"
           @change="home"
+          @show="passageText?.show($event)"
         />
         <div v-if="finished && take" class="flex justify-center -mt-2">
           <UButton
@@ -212,7 +227,7 @@ const pill = computed<Pill | null>(() => {
         </div>
 
         <UCard v-if="progress && text" :ui="{ body: 'px-5 py-6 sm:p-8' }">
-          <PassageText :text="text" :progress="progress" :reveal="reveal" :finished="finished" />
+          <PassageText ref="passageText" :text="text" :progress="progress" :reveal="reveal" :finished="finished" />
         </UCard>
         <UCard v-else-if="status === 'loading' || status === 'ready'" :ui="{ body: 'space-y-4 sm:p-8' }">
           <USkeleton v-for="i in 4" :key="i" class="h-8" :class="i === 4 ? 'w-2/3 ms-auto' : 'w-full'" />

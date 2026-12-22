@@ -8,8 +8,7 @@
 /sw.js
   Cache-Control: no-cache
 
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
+# /assets/* için `immutable` verme: Cloudflare başlığı 404 yanıtına da ekler. Yayın sırasında yeni sayfa dosyalardan önce
+# ulaşırsa tarayıcı 404'ü bir yıl saklar, uygulama açılmaz. Dosyaları service worker zaten önbellekte tutar.
 /text/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

@@ -34,6 +34,8 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
   `pronunciation: true` ile açar. Hareke, harf, şedde, med ve tecvid olayları `progress.ts`'te `notes`'a yazılır, kelime `pron`
   işaretlenir, ezber puanı değişmez. Etiket ve açıklamalar `src/lib/pronunciation.ts`. "Telaffuz kapsamı" med ve tecvid
   notlarını kapatabilir (`ezber:pronunciation-scope`). Yanlış ya da notlu kelimeye dokununca açıklaması açılır.
+- Okuma ekranı tarayıcı geçmişinde bir adımdır (`App.vue`): geri tuşu kuruluma döner. Sonuç listesinde hataya dokununca
+  metindeki kelimeye gidilir.
 - `src/lib/weak.ts`: "Takıldığın yerler". Biten oturumda yanlış/atlanan kelimenin sayacı artar, doğru okunanınki azalır
   (`ezber:weak`, yalnız tarayıcıda).
 - Çevrimdışı: `scripts/sw.template.js` derlemede `dist/sw.js` olur (`vite.config.ts` `serviceWorker` eklentisi). Kabuk, 114
@@ -43,6 +45,8 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
   Kurallar dosyanın başında; 2.1'in `withdrawn` (yanlış başlangıç geri alınır) ve `due` (geçilen eksik erken gösterilir) olayları işlenir.
 - `scripts/build-surah-text.ts`: ekran metni Tilawa'nın kendi referansından (Tanzil Uthmani) üretilir; kelime indeksleri motorla birebir aynı.
 - `vite.config.ts` `onnxruntime-web/all` takma adı: 28 MB WASM pakete girmez (Workers dosya sınırı 25 MiB). Denetim: `find dist -name '*.wasm'` boş.
+- `wrangler.jsonc` `not_found_handling: 404-page`: olmayan `/assets/*` 404 döner (`public/404.html`), HTML JS adı altında
+  önbelleğe girmez. Aynı nedenle `_headers`'ta `/assets/*` için `immutable` yoktur; dosyaları service worker saklar.
 - `public/_headers`: CSP (`wasm-unsafe-eval`, `blob:` ve `tilawa.dev`), `microphone=(self)`.
 
 ## Uçtan uca deneme
@@ -55,7 +59,7 @@ node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [ekran.png]
 EVENTS=olaylar.json node scripts/e2e-wav.mjs ...   # motor olaylarını da kaydet
 PRON=1 node scripts/e2e-wav.mjs ...                # Telaffuz Modu açık (notlu kelimeler T)
 # Özellikler: ekran kilidi, mikrofon kesintisi, telaffuz ayarı, kelime açıklaması, takıldığın yerler, çevrimdışı (service worker)
-node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı.wav>
+node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı.wav>   # PART=1 / PART=2: yarısı (aynı anda koşabilir)
 ```
 
 Kayıtlar yerelde `e2e-wav/` altında tutulur (gitignore'da): `fatiha-tam.wav`, `fatiha-4-atlamali.wav`, `fatiha2-hareke.wav`.

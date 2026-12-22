@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import type { ProgressState, SurahText, WordMark } from '../lib/progress'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
+import type { ProgressState, SurahText, WordMark, WordRef } from '../lib/progress'
 import { wordInfo } from '../lib/pronunciation'
 import { arabicNumber } from '../lib/text'
 
@@ -8,9 +8,24 @@ import { arabicNumber } from '../lib/text'
 const props = defineProps<{ text: SurahText; progress: ProgressState; reveal: boolean; finished: boolean }>()
 const root = ref<HTMLElement | null>(null)
 
+// Sonuç listesinden seçilen kelime: ekrana kaydırılır ve kısa süre çerçevelenir.
+const shown = ref<WordRef | null>(null)
+let shownTimer: ReturnType<typeof setTimeout> | undefined
+function show(at: WordRef) {
+  shown.value = at
+  clearTimeout(shownTimer)
+  shownTimer = setTimeout(() => (shown.value = null), 2500)
+  root.value
+    ?.querySelector(`[data-ayah="${at.ayah}"]`)
+    ?.querySelectorAll('[data-word]')
+    [at.word - 1]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+onScopeDispose(() => clearTimeout(shownTimer))
+defineExpose({ show })
+
 const rows = computed(() => {
   const { fromAyah } = props.progress.passage
-  const cur = props.progress.current
+  const cur = props.finished ? shown.value : props.progress.current
   return props.progress.marks.map((marks, i) => {
     const ayah = fromAyah + i
     return {
@@ -18,7 +33,7 @@ const rows = computed(() => {
       words: marks.map((mark, w) => ({
         text: props.text.ayahs[ayah - 1]?.[w] ?? '',
         mark,
-        current: !props.finished && cur?.ayah === ayah && cur.word === w + 1,
+        current: cur?.ayah === ayah && cur.word === w + 1,
         // Yanlış ya da telaffuz notlu kelimeye dokununca açıklaması açılır.
         info:
           mark === 'wrong' || mark === 'pron'

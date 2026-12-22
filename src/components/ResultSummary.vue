@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { summarize } from '../lib/progress'
-import type { Mistake, ProgressState, SurahText } from '../lib/progress'
+import type { Mistake, ProgressState, SurahText, WordRef } from '../lib/progress'
 import { noteDetail, noteLabel } from '../lib/pronunciation'
 import { nextPassage } from '../lib/text'
 import type { Passage } from '../lib/progress'
 
 const props = defineProps<{ progress: ProgressState; text: SurahText; durationMs: number | null }>()
-const emit = defineEmits<{ again: []; next: [passage: Passage]; change: [] }>()
+/** `show`: listedeki hatanın kelimesini metinde göster. */
+const emit = defineEmits<{ again: []; next: [passage: Passage]; change: []; show: [at: WordRef] }>()
 
 const s = computed(() => summarize(props.progress))
 const next = computed(() => nextPassage(props.progress.passage))
@@ -83,40 +84,52 @@ const word = (m: Pick<Mistake, 'at' | 'expected'>) => props.text.ayahs[m.at.ayah
     </div>
 
     <ul v-if="progress.mistakes.length" class="divide-y divide-default rounded-lg border border-default">
-      <li v-for="m in progress.mistakes" :key="m.id" class="flex items-center gap-3 px-3 py-2.5">
-        <UBadge :icon="KIND[m.kind].icon" color="error" variant="subtle" :label="KIND[m.kind].label" class="shrink-0" />
-        <span class="text-sm text-muted tabular-nums shrink-0">{{
-          m.kind === 'skipped' ? skippedLabel(m) : `${m.at.ayah}. ayet`
-        }}</span>
-        <span
-          v-if="m.kind !== 'skipped'"
-          class="quran text-2xl leading-loose ml-auto text-highlighted min-w-0"
-          dir="rtl"
-          lang="ar"
+      <li v-for="m in progress.mistakes" :key="m.id">
+        <button
+          type="button"
+          class="w-full flex items-center gap-3 px-3 py-2.5 text-start cursor-pointer hover:bg-elevated/50 transition-colors"
+          @click="emit('show', m.at)"
         >
-          <template v-if="m.kind === 'wrong' && m.observed">
-            {{ word(m) }} <span class="text-sm text-dimmed font-sans" dir="ltr">yerine</span> <span class="text-error">{{
-              m.observed
-            }}</span>
-          </template>
-          <template v-else-if="m.kind === 'added'">
-            <span class="text-error">{{ m.observed ?? '…' }}</span>
-          </template>
-          <template v-else>{{ word(m) }}</template>
-        </span>
+          <UBadge :icon="KIND[m.kind].icon" color="error" variant="subtle" :label="KIND[m.kind].label" class="shrink-0" />
+          <span class="text-sm text-muted tabular-nums shrink-0">{{
+            m.kind === 'skipped' ? skippedLabel(m) : `${m.at.ayah}. ayet`
+          }}</span>
+          <span
+            v-if="m.kind !== 'skipped'"
+            class="quran text-2xl leading-loose ml-auto text-highlighted min-w-0"
+            dir="rtl"
+            lang="ar"
+          >
+            <template v-if="m.kind === 'wrong' && m.observed">
+              {{ word(m) }} <span class="text-sm text-dimmed font-sans" dir="ltr">yerine</span> <span class="text-error">{{
+                m.observed
+              }}</span>
+            </template>
+            <template v-else-if="m.kind === 'added'">
+              <span class="text-error">{{ m.observed ?? '…' }}</span>
+            </template>
+            <template v-else>{{ word(m) }}</template>
+          </span>
+        </button>
       </li>
     </ul>
 
     <div v-if="progress.notes.length" class="space-y-2">
       <h3 class="text-sm font-medium text-muted">Telaffuz notları</h3>
       <ul class="divide-y divide-default rounded-lg border border-default">
-        <li v-for="n in progress.notes" :key="n.id" class="flex items-center gap-3 px-3 py-2.5">
-          <UBadge color="info" variant="subtle" :label="noteLabel(n.errorClass)" class="shrink-0" />
-          <span class="text-sm text-muted min-w-0">
-            <span class="tabular-nums">{{ n.at.ayah }}. ayet</span
-            ><template v-if="noteDetail(n)"> · {{ noteDetail(n) }}</template>
-          </span>
-          <span class="quran text-2xl leading-loose ml-auto text-info shrink-0" dir="rtl" lang="ar">{{ word(n) }}</span>
+        <li v-for="n in progress.notes" :key="n.id">
+          <button
+            type="button"
+            class="w-full flex items-center gap-3 px-3 py-2.5 text-start cursor-pointer hover:bg-elevated/50 transition-colors"
+            @click="emit('show', n.at)"
+          >
+            <UBadge color="info" variant="subtle" :label="noteLabel(n.errorClass)" class="shrink-0" />
+            <span class="text-sm text-muted min-w-0">
+              <span class="tabular-nums">{{ n.at.ayah }}. ayet</span
+              ><template v-if="noteDetail(n)"> · {{ noteDetail(n) }}</template>
+            </span>
+            <span class="quran text-2xl leading-loose ml-auto text-info shrink-0" dir="rtl" lang="ar">{{ word(n) }}</span>
+          </button>
         </li>
       </ul>
     </div>

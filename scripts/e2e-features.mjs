@@ -100,7 +100,11 @@ async function recite(file, seconds, whileListening) {
   await page.getByRole('button', { name: 'Bitir' }).waitFor({ timeout: 240000 })
   await whileListening?.()
   await page.evaluate(() => window.__startAudio())
-  await page.waitForTimeout(seconds * 1000)
+  // Pasaj tamamlanınca oturum kendiliğinden biter: o durumda sürenin kalanı beklenmez.
+  await page
+    .getByRole('button', { name: 'Tekrar oku' })
+    .waitFor({ timeout: seconds * 1000 })
+    .catch(() => {})
 }
 /** Pasaj tamamlandıysa oturum kendiliğinden bitmiştir; değilse "Bitir"e basılır. */
 async function finish() {
@@ -110,7 +114,9 @@ async function finish() {
 }
 const fatiha = (fromAyah, toAyah) => ({ surah: 1, fromAyah, toAyah })
 
-try {
+// Birbirinden bağımsız iki bölüm, iki süreçte aynı anda koşabilir: PART=1 (0-2) ve PART=2 (3-5). Boşsa ikisi de.
+const part = process.env.PART
+async function part1() {
   // 0. Ekran kilidi, mikrofon kesintisi, boş oturum.
   await home({ 'ezber:last': fatiha(1, 7) })
   await page.getByRole('button', { name: 'Okumaya başla' }).click()
@@ -162,7 +168,8 @@ try {
     policy.every((c) => /vowel|consonant|shadda/.test(c)),
     policy.join(','),
   )
-
+}
+async function part2() {
   // 3. Takıldığın yerler: atlanan ayet birikir, seçince aralık dolar, doğru okuyunca silinir.
   await home({ 'ezber:last': fatiha(1, 7), 'ezber:pronunciation': false })
   check('başta takıldığın yer yok', (await page.locator('[data-test="weak"]').count()) === 0)
@@ -170,6 +177,27 @@ try {
   await finish()
   const m3 = await marks()
   check('atlama: yalnız 4. ayet atlandı', m3.join(' ') === '.... .... .. AAA .... ... .........', m3.join(' '))
+  await page.getByRole('button', { name: /Bölüm atlandı/ }).click()
+  const target = page.locator('[data-ayah="4"] [data-word]').first()
+  check('listedeki hataya dokununca kelime çerçevelenir', /ring-2/.test((await target.getAttribute('class')) ?? ''))
+  await page.waitForTimeout(700)
+  const box = await target.boundingBox()
+  check('kelime ekranda', !!box && box.y > 100 && box.y + box.height < 932, JSON.stringify(box))
+  await page.goBack()
+  await page.getByRole('button', { name: 'Okumaya başla' }).waitFor({ timeout: 5000 })
+  check('geri tuşu kuruluma döner, uygulamadan çıkmaz', page.url().startsWith(base), page.url())
+  await page.getByRole('button', { name: 'Okumaya başla' }).click()
+  await page.getByRole('button', { name: 'Geri' }).click()
+  await page.getByRole('button', { name: 'Okumaya başla' }).waitFor()
+  await page.waitForTimeout(200)
+  check('ekrandaki geri düğmesi geçmişte artık bırakmaz', (await page.evaluate(() => history.state?.ezber ?? null)) === null)
+  const missing = await page.request.get(`${base}/assets/yok-123.js`)
+  const missingCache = missing.headers()['cache-control'] ?? ''
+  check(
+    'olmayan dosya 404 döner ve saklanmaz',
+    missing.status() === 404 && !/immutable|max-age=[1-9]/.test(missingCache),
+    `${missing.status()} ${missingCache}`,
+  )
   await home()
   const weak = page.locator('[data-test="weak"]')
   const weakText = (await weak.innerText()).replace(/\s+/g, ' ')
@@ -225,6 +253,11 @@ try {
   check('doğru okuyunca takıldığın yer azaldı', left === 0 || /4\. ayet 2 hata/.test(await weak.innerText()))
   const store = await page.evaluate(() => localStorage.getItem('ezber:weak'))
   check('kayıt: kelime başına 3 hatadan 2 kaldı... ya da silindi', store === '{}' || !/"n":3/.test(store), store)
+}
+
+try {
+  if (part !== '2') await part1()
+  if (part !== '1') await part2()
 } catch (e) {
   failed++
   console.log('İSTİSNA:', e.message.split('\n')[0])

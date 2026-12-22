@@ -4,7 +4,9 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application",
+    // Olmayan yol 404 döner. "single-page-application" eksik /assets/*.js için 200 ile HTML veriyordu: yayın sırasında
+    // yeni sayfa dosyalardan önce ulaşırsa tarayıcı ve service worker HTML'yi o JS adıyla saklardı (public/_headers notuna da bak).
+    "not_found_handling": "404-page",
   },
   "routes": [{ "pattern": "ezber.bekir.dev", "custom_domain": true }],
   "workers_dev": false,
