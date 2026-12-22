@@ -30,7 +30,7 @@ defineEmits<{ home: [] }>()
             </ol>
             <p>
               Tanıma, <ULink to="https://tilawa.dev" target="_blank" class="text-primary">Tilawa</ULink> açık kaynak motoruyla
-              tamamen tarayıcınızda çalışır; sesiniz hiçbir sunucuya gönderilmez. Ses modeli (~60 MB) ilk açılışta indirilir ve
+              tamamen tarayıcınızda çalışır; sesiniz hiçbir sunucuya gönderilmez. Ses modeli (~35 MB) ilk açılışta indirilir ve
               tarayıcıda saklanır.
             </p>
             <p>

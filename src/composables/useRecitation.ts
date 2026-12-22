@@ -10,6 +10,8 @@ import { applyEvent, createProgress, isComplete } from '../lib/progress'
 import type { Passage, ProgressState, SurahText, TilawaEventLike } from '../lib/progress'
 import { startFailure, UserFacingError } from '../lib/failure'
 import { createLoadTracker } from '../lib/loading'
+import type { StageProgress } from '../lib/loading'
+import { fetchRuntime, holdModelUntil } from '../lib/runtime'
 import { detectSupport } from '../lib/support'
 import { downloadTake, micInfo, startTake } from '../lib/take'
 import type { TakeRecorder } from '../lib/take'
@@ -165,23 +167,36 @@ export function useRecitation() {
     const track = createLoadTracker()
     loadPercent.value = 0
     preparing.value = false
+    let failed = false
+    const report = (p: StageProgress) => {
+      if (failed) return // arkada süren eski indirme yeni denemenin yüzdesini bozmasın
+      const s = track(p)
+      loadPercent.value = s.percent
+      preparing.value = s.preparing
+      fromCache.value = s.fromCache
+    }
     tilawaPromise = webModulePromise()
-      .then(({ createTilawa }) =>
-        createTilawa({
+      .then(async ({ createTilawa, cacheStorage }) => {
+        const ort = await import('onnxruntime-web/all') // Tilawa'nın kullandığı aynı modül; onunla yüklendi
+        // Kaynağı (ağ mı önbellek mi) bilinmez; "ilk açılış" notunu model ve referans belirler.
+        const runtime = fetchRuntime((fraction) => report({ stage: 'runtime', fraction, fromCache: true })).then((bytes) => {
+          report({ stage: 'runtime', fraction: 1, fromCache: true })
+          if (bytes) ort.env.wasm.wasmBinary = bytes
+        })
+        const tilawa = await createTilawa({
           tier: 'lite',
           threads: 1,
           providers: ['wasm'],
           // 2.3'te varsayılan açık geldi; uygulama tilawa.dev'e kullanım verisi göndermez.
           telemetry: false,
-          onProgress: (p) => {
-            const s = track(p)
-            loadPercent.value = s.percent
-            preparing.value = s.preparing
-            fromCache.value = s.fromCache
-          },
-        }),
-      )
+          storage: holdModelUntil(cacheStorage(), runtime),
+          onProgress: report,
+        })
+        ort.env.wasm.wasmBinary = undefined // derlendi; 28 MB bellekte kalmasın
+        return tilawa
+      })
       .catch((e) => {
+        failed = true
         tilawaPromise = null
         throw e
       })
@@ -243,7 +258,7 @@ export function useRecitation() {
     let prepared: PreparedMicrophone | null = null
     try {
       prepared = (webModule ?? (await webModulePromise())).prepareMicrophone()
-      // Mikrofon reddedilirse ~60 MB'lık indirme beklenmeden söylenir; indirme arkada sürer, yeniden denemede hazır olur.
+      // Mikrofon reddedilirse ~35 MB'lık indirme beklenmeden söylenir; indirme arkada sürer, yeniden denemede hazır olur.
       // İzin sorusu yanıtlanmadıysa yükleme beklemez (listen() bekler).
       const micFailure = prepared.stream.then(() => new Promise<never>(() => {}))
       const [tilawa, surahText] = await Promise.race([Promise.all([loadTilawa(), loadText(passage.surah)]), micFailure])

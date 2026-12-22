@@ -60,17 +60,20 @@ async function cacheFirst(request) {
 }
 
 // ORT dosyaları sürümlü yolda durur, değişmez: önce önbellek. Yeni sürüm gelince eskisinin dosyaları silinir.
-async function ortRuntime(request) {
+// Yanıt kaydedilmeyi beklemeden verilir: sayfa indirme ilerlemesini akıştan okur (src/lib/runtime.ts).
+async function ortRuntime(request, event) {
   const cache = await caches.open(ORT)
   const cached = await cache.match(request)
   if (cached) return cached
   const response = await fetch(request)
-  if (response.ok) {
-    const dir = new URL(request.url).pathname.match(ORT_PATH)[0]
-    for (const old of await cache.keys()) if (!new URL(old.url).pathname.startsWith(dir)) await cache.delete(old)
-    await cache.put(request, response.clone())
-  }
+  if (response.ok) event.waitUntil(storeOrt(cache, request, response.clone()).catch(() => {}))
   return response
+}
+
+async function storeOrt(cache, request, response) {
+  const dir = new URL(request.url).pathname.match(ORT_PATH)[0]
+  for (const old of await cache.keys()) if (!new URL(old.url).pathname.startsWith(dir)) await cache.delete(old)
+  await cache.put(request, response)
 }
 
 // Metin: önbellekten hemen ver, arkada yenile.
@@ -86,7 +89,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET') return
   const url = new URL(request.url)
-  if (url.origin === 'https://tilawa.dev' && ORT_PATH.test(url.pathname)) return event.respondWith(ortRuntime(request))
+  if (url.origin === 'https://tilawa.dev' && ORT_PATH.test(url.pathname)) return event.respondWith(ortRuntime(request, event))
   if (url.origin !== self.location.origin) return
   if (request.mode === 'navigate') event.respondWith(page(request))
   else if (url.pathname.startsWith('/text/')) event.respondWith(staleWhileRevalidate(request, event))

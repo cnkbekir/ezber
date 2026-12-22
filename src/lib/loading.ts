@@ -1,6 +1,6 @@
-// Yükleme ilerlemesi. Tilawa modeli ve referansı aynı anda indirir ve her aşamanın kendi oranını ayrı bildirir; tek çubuk
-// için aşamaların son oranları ağırlıklarıyla toplanır. Yüzde hiç geri gitmez.
-export type LoadStage = 'model' | 'reference' | 'warmup'
+// Yükleme ilerlemesi. Model, referans ve ORT çalışma zamanı (runtime.ts) aynı anda iner, her biri kendi oranını bildirir; tek
+// çubuk için aşamaların son oranları ağırlıklarıyla toplanır. Yüzde hiç geri gitmez.
+export type LoadStage = 'model' | 'reference' | 'runtime' | 'warmup'
 export interface StageProgress {
   stage: LoadStage
   fraction: number
@@ -8,13 +8,15 @@ export interface StageProgress {
 }
 export interface LoadState {
   percent: number
-  /** İndirme bitti, motor başlatılıyor (ORT çalışma zamanı bu sırada iner, ilerlemesi bildirilmez). */
+  /** İndirme bitti, motor başlatılıyor. */
   preparing: boolean
   /** Şimdiye kadar bildirilen aşamaların hepsi önbellekten geldi. */
   fromCache: boolean
 }
 
-const WEIGHT: Record<LoadStage, number> = { model: 0.6, reference: 0.15, warmup: 0.25 }
+// Telde inen boyuta yakın: model 25 MB, referans 1,5 MB, çalışma zamanı 7 MB (son ikisi sıkışmış).
+const WEIGHT: Record<LoadStage, number> = { model: 0.65, reference: 0.05, runtime: 0.2, warmup: 0.1 }
+const DOWNLOADS: LoadStage[] = ['model', 'reference', 'runtime']
 
 /** Bir yükleme denemesi için; yeniden denemede yenisi açılır. */
 export function createLoadTracker(): (p: StageProgress) => LoadState {
@@ -27,7 +29,7 @@ export function createLoadTracker(): (p: StageProgress) => LoadState {
     percent = Math.max(percent, Math.min(100, Math.round(sum * 100)))
     return {
       percent,
-      preparing: fraction('model') >= 1 && fraction('reference') >= 1,
+      preparing: DOWNLOADS.every((s) => fraction(s) >= 1),
       fromCache: [...seen.values()].every((s) => s.fromCache),
     }
   }

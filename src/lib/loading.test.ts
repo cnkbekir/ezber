@@ -3,23 +3,26 @@ import { startFailure, UserFacingError } from './failure'
 import { createLoadTracker } from './loading'
 
 describe('yükleme ilerlemesi', () => {
-  it('model ve referans aynı anda inerken yüzde geri gitmez', () => {
+  it('dosyalar aynı anda inerken yüzde geri gitmez', () => {
     const track = createLoadTracker()
     const seen = [
       track({ stage: 'model', fraction: 0.01, fromCache: false }),
       track({ stage: 'reference', fraction: 0.1, fromCache: false }),
       track({ stage: 'model', fraction: 0.02, fromCache: false }),
       track({ stage: 'reference', fraction: 1, fromCache: false }),
+      track({ stage: 'runtime', fraction: 0.5, fromCache: false }),
       track({ stage: 'model', fraction: 0.5, fromCache: false }),
       track({ stage: 'model', fraction: 1, fromCache: false }),
+      track({ stage: 'runtime', fraction: 1, fromCache: false }),
       track({ stage: 'warmup', fraction: 0, fromCache: false }),
       track({ stage: 'warmup', fraction: 1, fromCache: false }),
     ].map((s) => s.percent)
-    expect(seen).toEqual([1, 2, 3, 16, 45, 75, 75, 100])
+    expect(seen).toEqual([1, 1, 2, 6, 16, 48, 80, 90, 90, 100])
   })
 
-  it('hazırlık ancak iki indirme de bitince başlar', () => {
+  it('hazırlık ancak bütün indirmeler bitince başlar', () => {
     const track = createLoadTracker()
+    track({ stage: 'runtime', fraction: 1, fromCache: false })
     track({ stage: 'model', fraction: 1, fromCache: false })
     expect(track({ stage: 'warmup', fraction: 0, fromCache: false }).preparing).toBe(false)
     expect(track({ stage: 'reference', fraction: 0.5, fromCache: false }).preparing).toBe(false)

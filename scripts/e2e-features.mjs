@@ -118,7 +118,7 @@ async function finish() {
 const fatiha = (fromAyah, toAyah) => ({ surah: 1, fromAyah, toAyah })
 
 // Birbirinden bağımsız üç bölüm, ayrı süreçlerde koşabilir: PART=1 (0-2), PART=2 (3-5), PART=3 (6, model inmez, birkaç
-// saniye). Boşsa hepsi. 1 ve 2 ~60 MB indirir: tilawa.dev yavaşsa aynı anda koşma, 240 sn'lik bekleme aşılabilir.
+// saniye). Boşsa hepsi. 1 ve 2 ~35 MB indirir: tilawa.dev yavaşsa aynı anda koşma, 240 sn'lik bekleme aşılabilir.
 const part = process.env.PART
 async function part1() {
   // 0. Ekran kilidi, mikrofon kesintisi, boş oturum.

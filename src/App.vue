@@ -171,7 +171,7 @@ const pill = computed<Pill | null>(() => {
           color="neutral"
           variant="soft"
           title="İlk açılış biraz sürebilir"
-          description="Ses modeli (~60 MB) bir kez indirilir ve tarayıcınızda saklanır. Sonraki okumalar hemen başlar."
+          description="Ses modeli (~35 MB) bir kez indirilir ve tarayıcınızda saklanır. Sonraki okumalar hemen başlar."
         />
         <UAlert
           v-if="status === 'mic-denied'"

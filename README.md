@@ -30,8 +30,9 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
 - Kesinti: Tilawa mikrofonun kesildiğini bildirmez; `useRecitation.ts` `watchMic` ses bağlamını ve kanalı izler. Ses durursa
   (arama, arka plan) "Mikrofon duraklatıldı" ve "Devam et" çıkar, sayfaya dönünce kendiliğinden sürdürülür; kanal tümüyle
   kapanırsa oturum o ana kadarki sonuçla biter. Oturum boyunca ekran açık tutulur (Screen Wake Lock).
-- Açılış: Tilawa modeli ve referansı aynı anda indirip ayrı bildirir; `src/lib/loading.ts` bunları geri gitmeyen tek yüzdede
-  toplar. Mikrofon reddi indirme beklenmeden gösterilir. `src/lib/failure.ts` teknik hataları Türkçe iletiye çevirir (asıl
+- Açılış: model, referans ve ORT WASM'ı aynı anda iner (telde ~35 MB: referans ve WASM sıkışmış gelir). Tilawa WASM'ı ancak
+  modelden sonra, ilerleme bildirmeden isterdi; `src/lib/runtime.ts` onu önden indirip ORT'ye hazır verir, inmezse ORT kendisi
+  ister. `src/lib/loading.ts` hepsini geri gitmeyen tek yüzdede toplar. Mikrofon reddi indirme beklenmeden gösterilir. `src/lib/failure.ts` teknik hataları Türkçe iletiye çevirir (asıl
   hata konsolda). JS dosyası gelmezse `index.html` içindeki `.boot` notu 4 sn sonra yenilemeyi önerir.
 - Telaffuz Modu: kurulum ekranındaki "Telaffuz denetimi" anahtarı (`ezber:pronunciation`, varsayılan kapalı) oturumu
   `pronunciation: true` ile açar. Hareke, harf, şedde, med ve tecvid olayları `progress.ts`'te `notes`'a yazılır, kelime `pron`
@@ -85,7 +86,7 @@ TAKE=kayit.json node scripts/e2e-wav.mjs ...                    # e2e sonunda ka
 ## Tilawa sürümü yükseltme
 
 `@tilawa/core` ve `onnxruntime-web` tam sürümle sabit. Yükseltirken `node_modules/@tilawa/core/CHANGELOG.md`'yi oku, ORT sürümünü
-`https://tilawa.dev/v3/manifest.json` `ort` alanıyla eşle, olay şemasındaki değişiklikleri `progress.ts`'e yansıt, `npm test` ve e2e çalıştır.
+`https://tilawa.dev/v3/manifest.json` `ort` alanıyla eşle (WASM adresi ve boyutu derlemede npm paketinden okunur), olay şemasındaki değişiklikleri `progress.ts`'e yansıt, `npm test` ve e2e çalıştır.
 
 ## Lisanslar
 
