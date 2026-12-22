@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { SURAHS } from '../lib/surahs'
 import { fold, passageLabel } from '../lib/text'
 import { history, lastPassage, pronunciation, pronunciationScope, weak } from '../lib/storage'
@@ -70,11 +70,14 @@ function setRange(kind: 'all' | 'first10' | 'next') {
   }
 }
 
+const form = useTemplateRef('form')
+// Listeden seçilen pasaj forma yazılır; form ekranın dışındaysa görünür olsun.
 function choose(p: Passage) {
   if (p.surah !== surah.value) keepRange = true
   surah.value = p.surah
   fromAyah.value = p.fromAyah
   toAyah.value = p.toAyah
+  form.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 }
 
 function submit() {
@@ -103,69 +106,71 @@ const scoreColor = (s: number) => (s >= 90 ? 'success' : s >= 60 ? 'warning' : '
       </p>
     </section>
 
-    <UCard :ui="{ body: 'space-y-5 sm:p-6' }">
-      <UFormField label="Sure" size="lg">
-        <USelectMenu
-          v-model="surah"
-          v-model:search-term="search"
-          :items="items"
-          value-key="value"
-          ignore-filter
-          virtualize
-          size="xl"
-          class="w-full"
-          icon="i-lucide-book-open"
-          :search-input="{ placeholder: 'Sure adı ya da numarası…', icon: 'i-lucide-search' }"
-        >
-          <template #item-trailing="{ item }">
-            <span class="text-xs text-dimmed tabular-nums">{{ item.ayahCount }} ayet</span>
-          </template>
-        </USelectMenu>
-      </UFormField>
-
-      <div class="grid grid-cols-2 gap-3">
-        <UFormField label="İlk ayet" size="lg">
-          <UInputNumber v-model="fromAyah" :min="1" :max="info.ayahCount" size="xl" class="w-full" @blur="normalize" />
+    <div ref="form" class="scroll-mt-18">
+      <UCard :ui="{ body: 'space-y-5 sm:p-6' }">
+        <UFormField label="Sure" size="lg">
+          <USelectMenu
+            v-model="surah"
+            v-model:search-term="search"
+            :items="items"
+            value-key="value"
+            ignore-filter
+            virtualize
+            size="xl"
+            class="w-full"
+            icon="i-lucide-book-open"
+            :search-input="{ placeholder: 'Sure adı ya da numarası…', icon: 'i-lucide-search' }"
+          >
+            <template #item-trailing="{ item }">
+              <span class="text-xs text-dimmed tabular-nums">{{ item.ayahCount }} ayet</span>
+            </template>
+          </USelectMenu>
         </UFormField>
-        <UFormField label="Son ayet" size="lg">
-          <UInputNumber v-model="toAyah" :min="1" :max="info.ayahCount" size="xl" class="w-full" @blur="normalize" />
-        </UFormField>
-      </div>
 
-      <div class="flex flex-wrap items-center gap-2 text-sm">
-        <UButton size="sm" color="neutral" variant="soft" label="İlk 10" @click="setRange('first10')" />
-        <UButton size="sm" color="neutral" variant="soft" :label="`Tamamı (${info.ayahCount})`" @click="setRange('all')" />
-        <UButton
-          v-if="passage.toAyah < info.ayahCount"
-          size="sm"
-          color="neutral"
-          variant="soft"
-          trailing-icon="i-lucide-arrow-right"
-          label="Sonraki ayetler"
-          @click="setRange('next')"
+        <div class="grid grid-cols-2 gap-3">
+          <UFormField label="İlk ayet" size="lg">
+            <UInputNumber v-model="fromAyah" :min="1" :max="info.ayahCount" size="xl" class="w-full" @blur="normalize" />
+          </UFormField>
+          <UFormField label="Son ayet" size="lg">
+            <UInputNumber v-model="toAyah" :min="1" :max="info.ayahCount" size="xl" class="w-full" @blur="normalize" />
+          </UFormField>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <UButton size="sm" color="neutral" variant="soft" label="İlk 10" @click="setRange('first10')" />
+          <UButton size="sm" color="neutral" variant="soft" :label="`Tamamı (${info.ayahCount})`" @click="setRange('all')" />
+          <UButton
+            v-if="passage.toAyah < info.ayahCount"
+            size="sm"
+            color="neutral"
+            variant="soft"
+            trailing-icon="i-lucide-arrow-right"
+            label="Sonraki ayetler"
+            @click="setRange('next')"
+          />
+          <span class="ms-auto text-muted tabular-nums">{{ ayahTotal }} ayet</span>
+        </div>
+
+        <USwitch
+          v-model="pronunciation"
+          label="Telaffuz denetimi"
+          description="Hareke, harf, şedde, med ve tecvid notları da gösterilir. Notlar ezber puanını etkilemez."
         />
-        <span class="ms-auto text-muted tabular-nums">{{ ayahTotal }} ayet</span>
-      </div>
+        <URadioGroup
+          v-if="pronunciation"
+          v-model="pronunciationScope"
+          :items="scopeItems"
+          legend="Telaffuz kapsamı"
+          variant="card"
+          size="sm"
+          :ui="{ fieldset: 'w-full', item: 'w-full' }"
+        />
 
-      <USwitch
-        v-model="pronunciation"
-        label="Telaffuz denetimi"
-        description="Hareke, harf, şedde, med ve tecvid notları da gösterilir. Notlar ezber puanını etkilemez."
-      />
-      <URadioGroup
-        v-if="pronunciation"
-        v-model="pronunciationScope"
-        :items="scopeItems"
-        legend="Telaffuz kapsamı"
-        variant="card"
-        size="sm"
-        :ui="{ fieldset: 'w-full', item: 'w-full' }"
-      />
-
-      <UButton block size="xl" icon="i-lucide-mic" class="py-3.5 text-base font-semibold" @click="submit">
-        Okumaya başla
-      </UButton>
-    </UCard>
+        <UButton block size="xl" icon="i-lucide-mic" class="py-3.5 text-base font-semibold" @click="submit">
+          Okumaya başla
+        </UButton>
+      </UCard>
+    </div>
 
     <section v-if="weakList.length" class="space-y-2" data-test="weak">
       <h2 class="text-sm font-medium text-muted px-1">Takıldığın yerler</h2>

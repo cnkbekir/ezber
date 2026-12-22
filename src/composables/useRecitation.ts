@@ -8,6 +8,8 @@ import type { Microphone, PreparedMicrophone, Tilawa } from '@tilawa/core/web'
 import type { SessionPolicy, TilawaSession } from '@tilawa/core'
 import { applyEvent, createProgress, isComplete } from '../lib/progress'
 import type { Passage, ProgressState, SurahText, TilawaEventLike } from '../lib/progress'
+import { startFailure, UserFacingError } from '../lib/failure'
+import { createLoadTracker } from '../lib/loading'
 import { detectSupport } from '../lib/support'
 import { downloadTake, micInfo, startTake } from '../lib/take'
 import type { TakeRecorder } from '../lib/take'
@@ -22,24 +24,35 @@ export type Status =
   | 'finished'
   | 'mic-denied'
   | 'error'
-export type LoadStage = 'model' | 'reference' | 'warmup'
 
 let tilawaPromise: Promise<Tilawa> | null = null
 let webModule: typeof import('@tilawa/core/web') | null = null
 const webModulePromise = () =>
-  import('@tilawa/core/web').then((m) => {
-    webModule = m
-    return m
-  })
+  import('@tilawa/core/web').then(
+    (m) => {
+      webModule = m
+      return m
+    },
+    (e) => {
+      // Yayın sırasında ya da bağlantı kopunca; tarayıcı başarısız modülü yeniden istemeyebilir, yenilemek gerekir.
+      console.error('[ezber]', e)
+      throw new UserFacingError('Uygulama dosyaları yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.')
+    },
+  )
 
 const textCache = new Map<number, Promise<SurahText>>()
 export function loadText(surah: number): Promise<SurahText> {
   let p = textCache.get(surah)
   if (!p) {
-    p = fetch(`/text/${surah}.json`).then((r) => {
-      if (!r.ok) throw new Error(`Metin yüklenemedi (${r.status})`)
-      return r.json() as Promise<SurahText>
-    })
+    p = fetch(`/text/${surah}.json`)
+      .then((r) => {
+        if (!r.ok) throw new Error(`${r.status} ${r.url}`)
+        return r.json() as Promise<SurahText>
+      })
+      .catch((e) => {
+        console.error('[ezber]', e)
+        throw new UserFacingError('Sure metni yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.')
+      })
     p.catch(() => textCache.delete(surah))
     textCache.set(surah, p)
   }
@@ -55,9 +68,6 @@ function isDebug(): boolean {
   }
 }
 
-// Yükleme ilerlemesi uygulama genelinde tek: aşama başına ağırlık (model en büyüğü).
-const WEIGHT: Record<LoadStage, [number, number]> = { model: [0, 0.6], reference: [0.6, 0.15], warmup: [0.75, 0.25] }
-
 /**
  * Bütün kelimeler açıldıktan sonra oturum bu kadar bekleyip kendiliğinden biter: son kelimenin sesi (ayet sonu meddi)
  * ve onayları gelsin. Bekleme tamamlanma anından sayılır; pasajın ötesine okumak onu uzatmaz.
@@ -68,7 +78,8 @@ export function useRecitation() {
   const status = ref<Status>('idle')
   const level = ref(-100)
   const loadPercent = ref(0)
-  const loadStage = ref<LoadStage | null>(null)
+  /** İndirme bitti, motor başlatılıyor. */
+  const preparing = ref(false)
   const fromCache = ref(false)
   const progress = shallowRef<ProgressState | null>(null)
   const text = shallowRef<SurahText | null>(null)
@@ -150,7 +161,11 @@ export function useRecitation() {
   }
 
   function loadTilawa(): Promise<Tilawa> {
-    tilawaPromise ??= webModulePromise()
+    if (tilawaPromise) return tilawaPromise
+    const track = createLoadTracker()
+    loadPercent.value = 0
+    preparing.value = false
+    tilawaPromise = webModulePromise()
       .then(({ createTilawa }) =>
         createTilawa({
           tier: 'lite',
@@ -159,10 +174,10 @@ export function useRecitation() {
           // 2.3'te varsayılan açık geldi; uygulama tilawa.dev'e kullanım verisi göndermez.
           telemetry: false,
           onProgress: (p) => {
-            const [base, w] = WEIGHT[p.stage as LoadStage] ?? [0, 1]
-            loadStage.value = p.stage as LoadStage
-            fromCache.value = p.fromCache
-            loadPercent.value = Math.min(100, Math.round((base + w * p.fraction) * 100))
+            const s = track(p)
+            loadPercent.value = s.percent
+            preparing.value = s.preparing
+            fromCache.value = s.fromCache
           },
         }),
       )
@@ -228,7 +243,10 @@ export function useRecitation() {
     let prepared: PreparedMicrophone | null = null
     try {
       prepared = (webModule ?? (await webModulePromise())).prepareMicrophone()
-      const [tilawa, surahText] = await Promise.all([loadTilawa(), loadText(passage.surah)])
+      // Mikrofon reddedilirse ~60 MB'lık indirme beklenmeden söylenir; indirme arkada sürer, yeniden denemede hazır olur.
+      // İzin sorusu yanıtlanmadıysa yükleme beklemez (listen() bekler).
+      const micFailure = prepared.stream.then(() => new Promise<never>(() => {}))
+      const [tilawa, surahText] = await Promise.race([Promise.all([loadTilawa(), loadText(passage.surah)]), micFailure])
       if (stale()) return
       text.value = surahText
       const counts = surahText.ayahs.slice(passage.fromAyah - 1, passage.toAyah).map((a) => a.length)
@@ -269,10 +287,10 @@ export function useRecitation() {
     } catch (e) {
       if (stale()) return
       teardown()
-      if ((e as { reason?: string }).reason === 'denied' || (e as Error).name === 'NotAllowedError') status.value = 'mic-denied'
-      else {
-        status.value = 'error'
-        errorDetail.value = e instanceof Error ? e.message : String(e)
+      const failure = startFailure(e)
+      status.value = failure.status
+      if (failure.status === 'error') {
+        errorDetail.value = failure.message
         console.error('[ezber]', e)
       }
     } finally {
@@ -331,7 +349,7 @@ export function useRecitation() {
     status,
     level,
     loadPercent,
-    loadStage,
+    preparing,
     fromCache,
     progress,
     text,

@@ -15,7 +15,7 @@ import { updateWeak } from './lib/weak'
 import { passageLabel } from './lib/text'
 
 const rec = useRecitation()
-const { status, progress, text, level, loadPercent, loadStage, fromCache, errorDetail, startedAt, endedAt } = rec
+const { status, progress, text, level, loadPercent, preparing, fromCache, errorDetail, startedAt, endedAt } = rec
 const { completing, interrupted, micLost, take } = rec
 const passage = ref<Passage | null>(null)
 const reveal = ref(false)
@@ -63,6 +63,9 @@ function again() {
   if (passage.value) start({ ...passage.value })
 }
 
+// ONNX çalışma zamanı ve modül yüklemesi bir kez başarısız olunca aynı sayfada yeniden başlamayabilir.
+const reload = () => location.reload()
+
 function next(p: Passage) {
   lastPassage.value = p
   start(p)
@@ -84,7 +87,7 @@ const pill = computed<Pill | null>(() => {
         color: 'neutral',
         icon: 'i-lucide-loader-circle',
         spin: true,
-        text: loadStage.value === 'warmup' ? 'Hazırlanıyor…' : `Ses modeli yükleniyor %${loadPercent.value}`,
+        text: preparing.value ? 'Hazırlanıyor…' : `Ses modeli yükleniyor %${loadPercent.value}`,
       }
     case 'ready':
       return { color: 'neutral', icon: 'i-lucide-loader-circle', spin: true, text: 'Mikrofon açılıyor…' }
@@ -192,9 +195,12 @@ const pill = computed<Pill | null>(() => {
           icon="i-lucide-triangle-alert"
           color="error"
           variant="subtle"
-          title="Bir şeyler ters gitti"
+          title="Okuma başlatılamadı"
           :description="errorDetail ?? 'Bilinmeyen hata'"
-          :actions="[{ label: 'Tekrar dene', icon: 'i-lucide-rotate-ccw', onClick: again }]"
+          :actions="[
+            { label: 'Tekrar dene', icon: 'i-lucide-rotate-ccw', onClick: again },
+            { label: 'Sayfayı yenile', icon: 'i-lucide-refresh-cw', color: 'neutral', variant: 'soft', onClick: reload },
+          ]"
         />
 
         <UAlert

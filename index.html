@@ -17,9 +17,37 @@
     <meta property="og:description" content="Sesli okuyun, hatalarınızı anında görün. Ses cihazınızdan çıkmaz." />
     <meta property="og:type" content="website" />
     <title>Ezber · Kur'an ezber kontrolü</title>
+    <style>
+      .boot {
+        color-scheme: light dark;
+        min-height: 100dvh;
+        padding: 30vh 1.5rem 0;
+        text-align: center;
+        font-family: system-ui, sans-serif;
+        color: CanvasText;
+        background: Canvas;
+        animation: boot 0.3s 4s both;
+      }
+      .boot a {
+        color: LinkText;
+        text-decoration: underline;
+      }
+      @keyframes boot {
+        from {
+          opacity: 0;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="app" class="isolate"></div>
+    <div id="app" class="isolate">
+      <!-- Vue bağlanınca silinir. Dosyalar gelmezse (yayın anı, kopuk bağlantı) boş ekran yerine 4 sn sonra görünür. -->
+      <div class="boot">
+        <p>Ezber yükleniyor…</p>
+        <p>Açılmadıysa <a href="/">sayfayı yenileyin</a>.</p>
+        <noscript><p>Uygulama için tarayıcınızda JavaScript açık olmalı.</p></noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

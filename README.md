@@ -12,7 +12,7 @@ Canlı: https://ezber.bekir.dev
 ```bash
 npm i
 npm run dev        # sure metinlerini üretir (public/text) ve vp dev
-npm test           # vp test run (ilerleme mantığı, src/lib/progress.test.ts)
+npm test           # vp test run (src/lib/*.test.ts)
 npx vp check       # biçim + lint + tip denetimi
 npm run build      # dist/ (Cloudflare Workers statik dosyaları)
 npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
@@ -30,6 +30,9 @@ npm run deploy     # build + wrangler deploy (ezber.bekir.dev custom domain)
 - Kesinti: Tilawa mikrofonun kesildiğini bildirmez; `useRecitation.ts` `watchMic` ses bağlamını ve kanalı izler. Ses durursa
   (arama, arka plan) "Mikrofon duraklatıldı" ve "Devam et" çıkar, sayfaya dönünce kendiliğinden sürdürülür; kanal tümüyle
   kapanırsa oturum o ana kadarki sonuçla biter. Oturum boyunca ekran açık tutulur (Screen Wake Lock).
+- Açılış: Tilawa modeli ve referansı aynı anda indirip ayrı bildirir; `src/lib/loading.ts` bunları geri gitmeyen tek yüzdede
+  toplar. Mikrofon reddi indirme beklenmeden gösterilir. `src/lib/failure.ts` teknik hataları Türkçe iletiye çevirir (asıl
+  hata konsolda). JS dosyası gelmezse `index.html` içindeki `.boot` notu 4 sn sonra yenilemeyi önerir.
 - Telaffuz Modu: kurulum ekranındaki "Telaffuz denetimi" anahtarı (`ezber:pronunciation`, varsayılan kapalı) oturumu
   `pronunciation: true` ile açar. Hareke, harf, şedde, med ve tecvid olayları `progress.ts`'te `notes`'a yazılır, kelime `pron`
   işaretlenir, ezber puanı değişmez. Etiket ve açıklamalar `src/lib/pronunciation.ts`. "Telaffuz kapsamı" med ve tecvid
@@ -59,7 +62,7 @@ node scripts/e2e-wav.mjs <wav> <sure> <ilk> <son> <bekleme sn> [ekran.png]
 EVENTS=olaylar.json node scripts/e2e-wav.mjs ...   # motor olaylarını da kaydet
 PRON=1 node scripts/e2e-wav.mjs ...                # Telaffuz Modu açık (notlu kelimeler T)
 # Özellikler: ekran kilidi, mikrofon kesintisi, telaffuz ayarı, kelime açıklaması, takıldığın yerler, çevrimdışı (service worker)
-node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı.wav>   # PART=1 / PART=2: yarısı (aynı anda koşabilir)
+node scripts/e2e-features.mjs <tam.wav> <4. ayet atlanmış.wav> <hareke hatalı.wav>   # PART=1 / 2 / 3: tek bölüm (3: açılış hataları, model inmez)
 ```
 
 Kayıtlar yerelde `e2e-wav/` altında tutulur (gitignore'da): `fatiha-tam.wav`, `fatiha-4-atlamali.wav`, `fatiha2-hareke.wav`.

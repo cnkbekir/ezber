@@ -114,7 +114,8 @@ async function finish() {
 }
 const fatiha = (fromAyah, toAyah) => ({ surah: 1, fromAyah, toAyah })
 
-// Birbirinden bağımsız iki bölüm, iki süreçte aynı anda koşabilir: PART=1 (0-2) ve PART=2 (3-5). Boşsa ikisi de.
+// Birbirinden bağımsız üç bölüm, ayrı süreçlerde koşabilir: PART=1 (0-2), PART=2 (3-5), PART=3 (6, model inmez, birkaç
+// saniye). Boşsa hepsi. 1 ve 2 ~60 MB indirir: tilawa.dev yavaşsa aynı anda koşma, 240 sn'lik bekleme aşılabilir.
 const part = process.env.PART
 async function part1() {
   // 0. Ekran kilidi, mikrofon kesintisi, boş oturum.
@@ -255,9 +256,101 @@ async function part2() {
   check('kayıt: kelime başına 3 hatadan 2 kaldı... ya da silindi', store === '{}' || !/"n":3/.test(store), store)
 }
 
+/** 6. Açılamayan oturum: her deneme kendi bağlamında, ağ yanıtları betikten. Beklenen konsol hataları sayılmaz. */
+async function part3() {
+  const fresh = async (setup) => {
+    const c = await browser.newContext({ viewport: { width: 430, height: 700 }, serviceWorkers: 'block' })
+    const p = await c.newPage()
+    await setup(p)
+    return p
+  }
+  const failMic = (p, name) =>
+    p.addInitScript((n) => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException('raw english', n)
+      }
+    }, name)
+  const okMic = (p) =>
+    p.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream
+    })
+  const begin = async (p) => {
+    await p.goto(base, { waitUntil: 'load' })
+    await p.getByRole('button', { name: 'Okumaya başla' }).click()
+  }
+  const sees = (p, text, timeout = 8000) =>
+    p
+      .getByText(text)
+      .first()
+      .waitFor({ timeout })
+      .then(() => true)
+      .catch(() => false)
+
+  // Model hiç gelmese de (yanıtsız istek) izin reddi hemen görünür.
+  let p = await fresh(async (p) => {
+    await p.route('https://tilawa.dev/**', () => {})
+    await failMic(p, 'NotAllowedError')
+  })
+  await begin(p)
+  check('mikrofon reddi indirme beklenmeden görünür', await sees(p, 'Mikrofon izni verilmedi'))
+  await p.context().close()
+
+  p = await fresh(async (p) => {
+    await p.route('https://tilawa.dev/**', () => {})
+    await failMic(p, 'NotFoundError')
+  })
+  await begin(p)
+  check('mikrofon yoksa Türkçe ileti', await sees(p, 'Mikrofon bulunamadı'))
+  await p.context().close()
+
+  p = await fresh(async (p) => {
+    await p.route('https://tilawa.dev/**', (r) => r.abort())
+    await okMic(p)
+  })
+  await begin(p)
+  check('model inmezse Türkçe ileti', await sees(p, 'Ses modeli yüklenemedi'))
+  check('hata ekranında yenileme düğmesi', await p.getByRole('button', { name: 'Sayfayı yenile' }).isVisible())
+  await p.context().close()
+
+  p = await fresh(async (p) => {
+    await p.route('https://tilawa.dev/**', () => {})
+    await p.route('**/text/*.json', (r) => r.fulfill({ status: 503, body: '' }))
+    await okMic(p)
+  })
+  await begin(p)
+  check('sure metni gelmezse Türkçe ileti', await sees(p, 'Sure metni yüklenemedi'))
+  await p.context().close()
+
+  p = await fresh((p) => p.route('**/assets/index*.js', (r) => r.fulfill({ status: 404, body: '' })))
+  await p.goto(base, { waitUntil: 'load' })
+  const opacity = () => p.locator('.boot').evaluate((e) => Number(getComputedStyle(e).opacity))
+  const early = await opacity()
+  await p.waitForTimeout(5000)
+  check('uygulama dosyası gelmezse yenileme notu', early === 0 && (await opacity()) === 1, `${early} → ${await opacity()}`)
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT })
+  await p.context().close()
+
+  // Listeden seçilen pasaj: form ekranın dışındaysa görünür olur.
+  p = await fresh((p) =>
+    p.addInitScript(() => {
+      const entry = (surah) => ({ surah, fromAyah: 1, toAyah: 3, at: 1, score: 100, mistakes: 0 })
+      localStorage.setItem('ezber:history', JSON.stringify([108, 110, 112].map(entry)))
+    }),
+  )
+  await p.goto(base, { waitUntil: 'load' })
+  check('açılınca yükleniyor notu silinir', (await p.locator('.boot').count()) === 0)
+  await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await p.getByRole('button', { name: /İhlâs/ }).click()
+  await p.waitForTimeout(1200)
+  const top = (await p.getByText('Sure', { exact: true }).boundingBox())?.y ?? -1
+  check('listeden seçince form görünür', top > 56 && top < 700, `sure alanı y=${Math.round(top)}`)
+  await p.context().close()
+}
+
 try {
-  if (part !== '2') await part1()
-  if (part !== '1') await part2()
+  if (!part || part === '3') await part3()
+  if (!part || part === '1') await part1()
+  if (!part || part === '2') await part2()
 } catch (e) {
   failed++
   console.log('İSTİSNA:', e.message.split('\n')[0])
