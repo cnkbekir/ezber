@@ -225,7 +225,7 @@ const scoreColor = (s: number) => (s >= 90 ? 'success' : s >= 60 ? 'warning' : '
       <div class="flex gap-3 items-start p-4 rounded-lg bg-elevated/50">
         <UIcon name="i-lucide-download" class="size-5 shrink-0 text-primary" />
         <p>
-          <span class="font-medium text-highlighted">İlk açılışta ~35 MB.</span> Ses modeli bir kez iner, sonra önbellekten
+          <span class="font-medium text-highlighted">İlk açılışta ~47 MB.</span> Ses modeli bir kez iner, sonra önbellekten
           açılır.
         </p>
       </div>

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { summarize } from '../lib/progress'
+import { openDoubts, summarize } from '../lib/progress'
 import type { Mistake, ProgressState, SurahText, WordRef } from '../lib/progress'
-import { noteDetail, noteLabel } from '../lib/pronunciation'
+import { noteDetail, noteLabel, phonemesToArabic, wordInfo } from '../lib/pronunciation'
 import { nextPassage } from '../lib/text'
 import type { Passage } from '../lib/progress'
 
@@ -11,10 +11,12 @@ const props = defineProps<{ progress: ProgressState; text: SurahText; durationMs
 const emit = defineEmits<{ again: []; next: [passage: Passage]; change: []; show: [at: WordRef] }>()
 
 const s = computed(() => summarize(props.progress))
+const doubts = computed(() => openDoubts(props.progress))
 const next = computed(() => nextPassage(props.progress.passage))
 const color = computed(() => (s.value.score >= 90 ? 'success' : s.value.score >= 60 ? 'warning' : 'error'))
 const title = computed(() => {
   if (s.value.empty) return 'Okuma algılanmadı'
+  if (!s.value.mistakes && !s.value.unread && s.value.doubts) return 'Emin olunamayan kelime var'
   if (!s.value.mistakes && !s.value.unread) return s.value.notes ? 'Ezber tam, telaffuza dikkat' : 'Maşallah, hatasız!'
   if (s.value.score >= 90) return 'Çok iyi'
   if (s.value.score >= 60) return 'İyi gidiyor'
@@ -76,6 +78,7 @@ const word = (m: Pick<Mistake, 'at' | 'expected'>) => props.text.ayahs[m.at.ayah
           <template v-else
             >{{ s.read }}/{{ s.total }} kelime doğru · {{ s.mistakes }} hata<template v-if="s.unread">
               · {{ s.unread }} okunmadı</template
+            ><template v-if="s.doubts"> · {{ s.doubts }} emin değil</template
             ><template v-if="s.notes"> · {{ s.notes }} telaffuz notu</template
             ><template v-if="duration"> · {{ duration }}</template></template
           >
@@ -102,17 +105,39 @@ const word = (m: Pick<Mistake, 'at' | 'expected'>) => props.text.ayahs[m.at.ayah
           >
             <template v-if="m.kind === 'wrong' && m.observed">
               {{ word(m) }} <span class="text-sm text-dimmed font-sans" dir="ltr">yerine</span> <span class="text-error">{{
-                m.observed
+                phonemesToArabic(m.observed)
               }}</span>
             </template>
             <template v-else-if="m.kind === 'added'">
-              <span class="text-error">{{ m.observed ?? '…' }}</span>
+              <span class="text-error">{{ m.observed ? phonemesToArabic(m.observed) : '…' }}</span>
             </template>
             <template v-else>{{ word(m) }}</template>
           </span>
         </button>
       </li>
     </ul>
+
+    <div v-if="doubts.length" class="space-y-2">
+      <h3 class="text-sm font-medium text-muted">Emin değil, kendiniz kontrol edin (puanı etkilemez)</h3>
+      <ul class="divide-y divide-default rounded-lg border border-default">
+        <li v-for="d in doubts" :key="d.id">
+          <button
+            type="button"
+            class="w-full flex items-center gap-3 px-3 py-2.5 text-start cursor-pointer hover:bg-elevated/50 transition-colors"
+            @click="emit('show', d.at)"
+          >
+            <UBadge icon="i-lucide-circle-help" color="warning" variant="subtle" label="Emin değil" class="shrink-0" />
+            <span class="text-sm text-muted min-w-0">
+              <span class="tabular-nums">{{ d.at.ayah }}. ayet</span
+              ><template v-for="(n, k) in wordInfo(progress, d.at).slice(0, 1)" :key="k">
+                · {{ n.detail }} <span v-if="n.heard" class="quran text-xl" dir="rtl" lang="ar">{{ n.heard }}</span></template
+              >
+            </span>
+            <span class="quran text-2xl leading-loose ml-auto text-warning shrink-0" dir="rtl" lang="ar">{{ word(d) }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
 
     <div v-if="progress.notes.length" class="space-y-2">
       <h3 class="text-sm font-medium text-muted">Telaffuz notları</h3>

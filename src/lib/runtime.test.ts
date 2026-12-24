@@ -1,3 +1,4 @@
+import { MODEL_REGISTRY, modelKey, verifierKey } from '@tilawa/core'
 import { describe, expect, it } from 'vite-plus/test'
 import { holdModelUntil, readExactly } from './runtime'
 
@@ -39,14 +40,19 @@ describe('modelin bekletilmesi', () => {
     return done
   }
 
-  it('model çalışma zamanını bekler; referans ve olmayan kayıt beklemez', async () => {
+  // Anahtarlar kurulu paketten gelir: Tilawa dosya adını değiştirirse test düşer.
+  const verifier = verifierKey(MODEL_REGISTRY.verifier!)
+  const model = modelKey(MODEL_REGISTRY.tiers[0]!)
+
+  it('son inen dosya (doğrulayıcı) çalışma zamanını bekler; model, referans ve olmayan kayıt beklemez', async () => {
     let open = () => {}
     const s = holdModelUntil(fake(), new Promise<void>((r) => (open = r)))
-    expect(await settled(s.get('m@1/model.onnx'))).toBe(true)
-    expect(await settled(s.put('reference/ref-v3.json', new Uint8Array(1)))).toBe(true)
-    const put = s.put('m@1/model.onnx', new Uint8Array(1))
+    expect(await settled(s.get(verifier))).toBe(true)
+    expect(await settled(s.put(model, new Uint8Array(1)))).toBe(true)
+    expect(await settled(s.put('reference/ref.json', new Uint8Array(1)))).toBe(true)
+    const put = s.put(verifier, new Uint8Array(1))
     expect(await settled(put)).toBe(false)
-    const get = s.get('m@1/model.onnx')
+    const get = s.get(verifier)
     expect(await settled(get)).toBe(false)
     open()
     await put

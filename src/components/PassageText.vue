@@ -34,9 +34,9 @@ const rows = computed(() => {
         text: props.text.ayahs[ayah - 1]?.[w] ?? '',
         mark,
         current: cur?.ayah === ayah && cur.word === w + 1,
-        // Yanlış ya da telaffuz notlu kelimeye dokununca açıklaması açılır.
+        // Yanlış, şüpheli ya da telaffuz notlu kelimeye dokununca açıklaması açılır.
         info:
-          mark === 'wrong' || mark === 'pron'
+          mark === 'wrong' || mark === 'pron' || mark === 'doubt'
             ? wordInfo(props.progress, { surah: props.progress.passage.surah, ayah, word: w + 1 })
             : [],
       })),
@@ -56,6 +56,8 @@ function wordClass(mark: WordMark, current: boolean): string {
       return base + 'text-error/90 underline decoration-wavy decoration-error decoration-2 underline-offset-[0.4em]'
     case 'pron':
       return base + 'text-info bg-info/12'
+    case 'doubt':
+      return base + 'text-warning outline-1 -outline-offset-1 outline-dashed outline-warning'
     case 'due':
       return base + (show ? 'text-warning bg-warning/15' : 'text-transparent bg-warning/25 select-none')
     default:

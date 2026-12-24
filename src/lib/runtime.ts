@@ -41,19 +41,22 @@ export async function fetchRuntime(onProgress: (fraction: number) => void): Prom
   }
 }
 
-/** Tilawa modeli depodan alınca/depoya yazınca hemen ORT'yi başlatır: modelin teslimi `ready` tamamlanana kadar bekletilir. */
+/**
+ * Tilawa akış modelini, sonra doğrulayıcıyı alır ve hemen ORT'yi başlatır: son dosyanın (doğrulayıcı) teslimi `ready` tamamlanana
+ * kadar bekletilir. Akış modeli bekletilmez, yoksa doğrulayıcının indirilmesi de gecikirdi.
+ */
 export function holdModelUntil(storage: Storage, ready: Promise<unknown>): Storage {
-  const isModel = (key: string) => key.endsWith('.onnx')
+  const isLast = (key: string) => key.endsWith('/verifier.onnx')
   return {
     ...storage,
     async get(key) {
       const bytes = await storage.get(key)
-      if (bytes && isModel(key)) await ready
+      if (bytes && isLast(key)) await ready
       return bytes
     },
     async put(key, bytes) {
       await storage.put(key, bytes)
-      if (isModel(key)) await ready
+      if (isLast(key)) await ready
     },
   }
 }

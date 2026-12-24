@@ -1,7 +1,6 @@
-// Tilawa oturumu. Tilawa ve onnxruntime-web dinamik import ile yüklenir (ilk ekranı ağırlaştırmaz). Model, referans ve
-// ORT WASM varsayılan olarak https://tilawa.dev/v3/'ten iner (CORS + CORP açık, sha256 denetimli). Modeli ve referansı
-// Tilawa Cache API'de, ORT çalışma zamanını service worker (scripts/sw.template.js) tutar: ikinci açılışta indirme yok. v5 kelime doğrulayıcısı (2,2 MB) modelle birlikte iner; yalnız Telaffuz
-// Modu açık oturumlarda (`pronunciation: true`) kullanılır.
+// Tilawa oturumu. Tilawa ve onnxruntime-web dinamik import ile yüklenir (ilk ekranı ağırlaştırmaz). Akış modeli, doğrulayıcı,
+// referans ve ORT WASM varsayılan olarak https://tilawa.dev/v6/'dan iner (CORS + CORP açık, sha256 denetimli). İlk üçünü
+// Tilawa Cache API'de, ORT çalışma zamanını service worker (scripts/sw.template.js) tutar: ikinci açılışta indirme yok.
 import { useWakeLock } from '@vueuse/core'
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Microphone, PreparedMicrophone, Tilawa } from '@tilawa/core/web'
@@ -193,6 +192,8 @@ export function useRecitation() {
           onProgress: report,
         })
         ort.env.wasm.wasmBinary = undefined // derlendi; 28 MB bellekte kalmasın
+        // Tilawa 2.x'in önbelleği (~36 MB): 3.0 başka ad kullanır, eskisini kendisi silmez.
+        void globalThis.caches?.delete('tilawa-models').catch(() => {})
         return tilawa
       })
       .catch((e) => {
@@ -258,7 +259,7 @@ export function useRecitation() {
     let prepared: PreparedMicrophone | null = null
     try {
       prepared = (webModule ?? (await webModulePromise())).prepareMicrophone()
-      // Mikrofon reddedilirse ~35 MB'lık indirme beklenmeden söylenir; indirme arkada sürer, yeniden denemede hazır olur.
+      // Mikrofon reddedilirse ~47 MB'lık indirme beklenmeden söylenir; indirme arkada sürer, yeniden denemede hazır olur.
       // İzin sorusu yanıtlanmadıysa yükleme beklemez (listen() bekler).
       const micFailure = prepared.stream.then(() => new Promise<never>(() => {}))
       const [tilawa, surahText] = await Promise.race([Promise.all([loadTilawa(), loadText(passage.surah)]), micFailure])

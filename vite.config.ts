@@ -1,4 +1,5 @@
 import ui from '@nuxt/ui/vite'
+import { DEFAULTS } from '@tilawa/core'
 import vue from '@vitejs/plugin-vue'
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
@@ -29,7 +30,7 @@ function serviceWorker(): Plugin {
   }
 }
 
-// Tilawa'nın sunduğu ORT WASM'ı npm paketindekiyle aynı dosya (README "Tilawa sürümü yükseltme"): sürüm ve boyut paketten okunur.
+// Tilawa'nın sunduğu ORT WASM'ı npm paketindekiyle aynı dosya (README "Tilawa sürümü yükseltme"): adres, sürüm ve boyut paketlerden okunur.
 const ortDir = new URL('./node_modules/onnxruntime-web/', import.meta.url)
 const ORT_WASM = 'ort-wasm-simd-threaded.jsep.wasm'
 const ortVersion = (JSON.parse(readFileSync(new URL('package.json', ortDir), 'utf8')) as { version: string }).version
@@ -37,7 +38,7 @@ const ortVersion = (JSON.parse(readFileSync(new URL('package.json', ortDir), 'ut
 export default defineConfig({
   define: {
     __ORT_WASM__: JSON.stringify({
-      url: `https://tilawa.dev/v3/runtime/ort/${ortVersion}/${ORT_WASM}`,
+      url: `${DEFAULTS.assetBase}runtime/ort/${ortVersion}/${ORT_WASM}`,
       bytes: statSync(new URL(`dist/${ORT_WASM}`, ortDir)).size,
     }),
   },

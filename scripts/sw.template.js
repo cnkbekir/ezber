@@ -1,6 +1,6 @@
 // Service worker şablonu: vite.config.ts'teki `serviceWorker` eklentisi sürüm ve dosya listesi yer tutucularını doldurup
 // dist/sw.js olarak yazar. Amaç: uygulama kabuğu ve sure metinleri internetsiz açılsın. Ses modeli ve referansı Tilawa
-// kendi Cache API önbelleğinde (`tilawa-models`) tutar; ORT çalışma zamanını (tilawa.dev/.../runtime/ort/<sürüm>/, ~28 MB
+// kendi Cache API önbelleğinde (`tilawa-models-v6`) tutar; ORT çalışma zamanını (tilawa.dev/.../runtime/ort/<sürüm>/, ~28 MB
 // WASM) tutmaz, onu bu worker saklar.
 const VERSION = '__VERSION__'
 const SHELL = `ezber-shell-${VERSION}`

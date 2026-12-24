@@ -14,8 +14,8 @@ export interface LoadState {
   fromCache: boolean
 }
 
-// Telde inen boyuta yakın: model 25 MB, referans 1,5 MB, çalışma zamanı 7 MB (son ikisi sıkışmış).
-const WEIGHT: Record<LoadStage, number> = { model: 0.65, reference: 0.05, runtime: 0.2, warmup: 0.1 }
+// Telde inen boyuta yakın: model 39 MB (akış + doğrulayıcı), referans 0,6 MB, çalışma zamanı 7 MB (son ikisi sıkışmış).
+const WEIGHT: Record<LoadStage, number> = { model: 0.75, reference: 0.02, runtime: 0.13, warmup: 0.1 }
 const DOWNLOADS: LoadStage[] = ['model', 'reference', 'runtime']
 
 /** Bir yükleme denemesi için; yeniden denemede yenisi açılır. */

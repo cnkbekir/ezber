@@ -171,7 +171,7 @@ const pill = computed<Pill | null>(() => {
           color="neutral"
           variant="soft"
           title="İlk açılış biraz sürebilir"
-          description="Ses modeli (~35 MB) bir kez indirilir ve tarayıcınızda saklanır. Sonraki okumalar hemen başlar."
+          description="Ses modeli (~47 MB) bir kez indirilir ve tarayıcınızda saklanır. Sonraki okumalar hemen başlar."
         />
         <UAlert
           v-if="status === 'mic-denied'"
@@ -243,6 +243,9 @@ const pill = computed<Pill | null>(() => {
           <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-error/30" /> Yanlış</span>
           <span class="inline-flex items-center gap-1.5"><span class="w-4 border-b-2 border-error border-dotted" /> Atlandı</span>
           <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-warning/40" /> Eksik (geçildi)</span>
+          <span class="inline-flex items-center gap-1.5"
+            ><span class="size-3 rounded-sm outline-1 outline-dashed outline-warning" /> Emin değil (dokun)</span
+          >
           <span v-if="withPronunciation" class="inline-flex items-center gap-1.5"
             ><span class="size-3 rounded-sm bg-info/30" /> Telaffuz (dokun)</span
           >

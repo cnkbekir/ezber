@@ -17,7 +17,7 @@ describe('yükleme ilerlemesi', () => {
       track({ stage: 'warmup', fraction: 0, fromCache: false }),
       track({ stage: 'warmup', fraction: 1, fromCache: false }),
     ].map((s) => s.percent)
-    expect(seen).toEqual([1, 1, 2, 6, 16, 48, 80, 90, 90, 100])
+    expect(seen).toEqual([1, 1, 2, 4, 10, 46, 84, 90, 90, 100])
   })
 
   it('hazırlık ancak bütün indirmeler bitince başlar', () => {

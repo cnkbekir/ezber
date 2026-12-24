@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test'
-import { applyEvent, createProgress, defaultRange, isComplete, summarize } from './progress'
+import { applyEvent, createProgress, defaultRange, isComplete, openDoubts, summarize } from './progress'
 import type { ProgressState, TilawaEventLike } from './progress'
-import { noteDetail, noteLabel, pronunciationPolicy, wordInfo } from './pronunciation'
+import { noteDetail, noteLabel, phonemesToArabic, pronunciationPolicy, wordInfo } from './pronunciation'
 import { updateWeak, weakAyahs } from './weak'
 import { detectSupport } from './support'
 import { SURAHS } from './surahs'
@@ -32,7 +32,7 @@ const chk = (
   errorClass: string,
   ayah: number,
   word: number,
-  extra: { expected?: string; observed?: string; due?: true } = {},
+  extra: { expected?: string; observed?: string; due?: true; confidence?: number } = {},
 ): TilawaEventLike => ({ type: 'checker', id, state, errorClass, location: ref(ayah, word), ...extra })
 const run = (s: ProgressState, ...events: TilawaEventLike[]) => events.reduce(applyEvent, s)
 const two = () => createProgress({ surah: S, fromAyah: 1, toAyah: 2 }, [9, 11])
@@ -319,7 +319,7 @@ describe('atlanan pasaj', () => {
 
 test('özet', () => {
   const s = run(two(), run_(1, 9, 1, 1), chk('e', 'confirmed', 'wrong_word', 1, 5))
-  expect(summarize(s)).toEqual({ total: 20, read: 8, unread: 11, mistakes: 1, notes: 0, empty: false, score: 40 })
+  expect(summarize(s)).toEqual({ total: 20, read: 8, unread: 11, mistakes: 1, notes: 0, doubts: 0, empty: false, score: 40 })
   expect(summarize(two()).empty).toBe(true)
   expect(summarize(run(two(), chk('e', 'confirmed', 'skipped_passage', 1, 1))).empty).toBe(false)
 })
@@ -363,6 +363,10 @@ describe('telaffuz notları', () => {
     expect(s.notes).toEqual([])
     expect(s.marks[0]![1]).toBe('read')
   })
+  test('aynı kelimede aynı sınıf yinelenirse tek not', () => {
+    const s = run(read(), chk('p1', 'confirmed', 'ghunna', 1, 2), chk('p2', 'confirmed', 'ghunna', 1, 2))
+    expect(s.notes.map((n) => n.id)).toEqual(['p2'])
+  })
   test('aynı kelimede iki not: biri kalkınca işaret kalır', () => {
     const s = run(
       read(),
@@ -382,11 +386,20 @@ describe('telaffuz notları', () => {
   test('etiket ve açıklama', () => {
     const at = ref(1, 2)
     expect(noteLabel('consonant_sad_sin')).toBe('Harf')
-    expect(noteDetail({ id: 'a', errorClass: 'short_vowel', at, expected: 'lHamdu', observed: 'lHamda' })).toBe(
-      'ötre yerine fetha',
-    )
-    expect(noteDetail({ id: 'b', errorClass: 'short_vowel', at, expected: 'kataba', observed: 'katba' })).toBe('fetha okunmadı')
-    expect(noteDetail({ id: 'c', errorClass: 'consonant_sad_sin', at, expected: 'صirAT', observed: 'سirAT' })).toBe('ص yerine س')
+    const detail = (errorClass: string, expected: string, observed: string) =>
+      noteDetail({ id: 'a', errorClass, at, expected, observed })
+    expect(detail('short_vowel', 'ءaلحaمدu', 'ءaلحaمدa')).toBe('ötre yerine fetha')
+    expect(detail('short_vowel', 'كaتaبa', 'كaتبa')).toBe('fetha okunmadı')
+    expect(detail('consonant_sad_sin', 'صiʀāط', 'سiʀāط')).toBe('ص yerine س')
+    expect(detail('long_vowel', 'لعāلaمīن', 'لعāلaمūن')).toBe('uzun yâ (î) yerine uzun vâv (û)')
+    expect(detail('consonant_other', 'زaيaنa', 'زaيaنسa')).toBe('Fazladan س')
+    // Kelimede durulmuş: duyulan dizi son harekesiz biçimden türer.
+    expect(detail('short_vowel', 'كaتaبa', 'كiتaب')).toBe('fetha yerine kesra')
+    expect(detail('tafkheem', 'ʀaبi', 'رaبi')).toBe('ر kalın okunmalı')
+    expect(detail('tafkheem', 'لiلāهi', 'لiɫāهi')).toBe('ل ince okunmalı')
+    expect(detail('qalqalah', 'ءaحaD', 'ءaحaد')).toBe('د kalkaleli okunmalı')
+    expect(noteDetail({ id: 'g', errorClass: 'ghunna', at, expected: 'x', observed: 'x' })).toBe('Gunne yeterince tutulmadı')
+    expect(noteDetail({ id: 'h', errorClass: 'madd_natural', at, expected: 'x', observed: 'x' })).toBe('Med kısa tutuldu')
     expect(noteDetail({ id: 'd', errorClass: 'missing_shadda', at })).toBe('Şedde okunmadı')
     expect(
       noteDetail({
@@ -397,6 +410,72 @@ describe('telaffuz notları', () => {
       }),
     ).toBe('Kısa tutuldu: yaklaşık 2.4 hareke, en az 6 olmalı')
     expect(noteDetail({ id: 'f', errorClass: 'long_vowel', at, expected: 'abc', observed: 'xyz' })).toBe('')
+  })
+})
+
+test('fonemden Arapça yazı', () => {
+  expect(phonemesToArabic('ʀaبuكa')).toBe('رَبُكَ')
+  expect(phonemesToArabic('لإiنن')).toBe('لإِنّ')
+  expect(phonemesToArabic('§aذāB')).toBe('اَذَاب')
+})
+
+describe('emin değil (doubt)', () => {
+  const sure = { confidence: 0.98, expected: 'x', observed: 'y' }
+  const read = () => run(two(), run_(1, 5, 1, 1))
+  const doubted = () => run(read(), chk('u', 'uncertain', 'wrong_word', 1, 3, sure))
+  test('güveni yüksek belirsiz hata işaretlenir, puan ve hata sayısı değişmez', () => {
+    const s = doubted()
+    expect(s.marks[0]!.slice(0, 5)).toEqual(['read', 'read', 'doubt', 'read', 'read'])
+    expect(s.mistakes).toEqual([])
+    expect(summarize(s)).toMatchObject({ read: 5, mistakes: 0, doubts: 1, score: summarize(read()).score })
+    expect(wordInfo(s, ref(1, 3))[0]).toMatchObject({ label: 'Emin değil', heard: 'y' })
+    expect(updateWeak({}, s, 1)).toEqual({})
+  })
+  test('düşük güven, güvensiz olay ve diğer sınıflar yok sayılır', () => {
+    for (const e of [
+      chk('u', 'uncertain', 'wrong_word', 1, 3, { confidence: 0.94 }),
+      chk('u', 'uncertain', 'wrong_word', 1, 3),
+      chk('u', 'uncertain', 'added_word', 1, 3, sure),
+      chk('u', 'uncertain', 'skipped_passage', 1, 3, sure),
+      chk('u', 'uncertain', 'short_vowel', 1, 3, sure),
+    ])
+      expect(run(read(), e).marks).toEqual(read().marks)
+  })
+  test('kesinleşince hataya döner, düzeltilince kalkar', () => {
+    const wrong = run(doubted(), chk('u', 'confirmed', 'wrong_word', 1, 3))
+    expect(wrong.marks[0]![2]).toBe('wrong')
+    expect(openDoubts(wrong)).toEqual([])
+    const fixed = run(doubted(), chk('u', 'resolved', 'wrong_word', 1, 3))
+    expect(fixed.marks[0]![2]).toBe('read')
+    expect(fixed.doubts).toEqual([])
+  })
+  test('başka olayla kesinleşen hatanın altında listelenmez', () => {
+    const s = run(doubted(), chk('e', 'confirmed', 'omitted_word', 1, 3))
+    expect(s.marks[0]![2]).toBe('omitted')
+    expect(openDoubts(s)).toEqual([])
+  })
+  test('aynı koşu sürerken kalır, geri dönüp yeniden okununca kalkar', () => {
+    const on = run(doubted(), run_(1, 6, 1, 1))
+    expect(on.marks[0]![2]).toBe('doubt')
+    expect(run(on, run_(1, 4, 1, 2)).marks[0]!.slice(0, 6)).toEqual(Array(6).fill('read'))
+  })
+  test('gizli kelimeyi açar: pasaj tamamlanabilir', () => {
+    const s = run(two(), run_(1, 9, 1, 1), run_(2, 10, 1, 1), chk('u', 'uncertain', 'omitted_word', 2, 11, sure))
+    expect(isComplete(s)).toBe(true)
+  })
+  test('borç kapanınca şüphe olarak kalır', () => {
+    const s = run(
+      read(),
+      chk('d', 'suspected', 'omitted_word', 1, 4, { due: true }),
+      chk('d', 'uncertain', 'omitted_word', 1, 4, sure),
+    )
+    expect(s.marks[0]![3]).toBe('doubt')
+    expect(s.owed).toEqual({})
+  })
+  test('telaffuz notlu kelimede şüphe öne geçer', () => {
+    const s = run(doubted(), chk('p', 'confirmed', 'ghunna', 1, 3))
+    expect(s.marks[0]![2]).toBe('doubt')
+    expect(wordInfo(s, ref(1, 3)).map((x) => x.label)).toEqual(['Emin değil', 'Gunne'])
   })
 })
 
@@ -413,15 +492,15 @@ test('kelime açıklaması', () => {
   const s = run(
     two(),
     run_(1, 5, 1, 1),
-    chk('e1', 'confirmed', 'wrong_word', 1, 3, { observed: 'كلمة' }),
+    chk('e1', 'confirmed', 'wrong_word', 1, 3, { observed: 'ʀaحīم' }),
     chk('p1', 'confirmed', 'missing_shadda', 1, 2),
     chk('p2', 'confirmed', 'ghunna', 1, 2),
   )
   expect(wordInfo(s, ref(1, 2))).toEqual([
     { label: 'Şedde', detail: 'Şedde okunmadı' },
-    { label: 'Gunne', detail: '' },
+    { label: 'Gunne', detail: 'Gunne yeterince tutulmadı' },
   ])
-  expect(wordInfo(s, ref(1, 3))).toEqual([{ label: 'Yanlış', detail: 'Şöyle duyuldu:', heard: 'كلمة' }])
+  expect(wordInfo(s, ref(1, 3))).toEqual([{ label: 'Yanlış', detail: 'Şöyle duyuldu:', heard: 'رَحِيم' }])
   expect(wordInfo(s, ref(1, 1))).toEqual([])
 })
 

@@ -3,7 +3,8 @@
 // Kullanım: npm run build && npx wrangler dev --port 8799 --local
 //           node scripts/e2e-features.mjs <tam.wav> <atlamalı.wav> <hareke.wav> [adres]
 // Ortam: BROWSER=webkit, TILAWA_CACHE=1 (e2e-env.mjs), PART=1|2|3.
-// tam.wav: Fâtiha 1-7 hatasız; atlamalı.wav: aynısı, 4. ayet yok; hareke.wav: Fâtiha 2, "الحمدَ" (fetha ile).
+// tam.wav: Fâtiha 1-7 hatasız; atlamalı.wav: aynısı, 4. ayet yok; hareke.wav: A'lâ 1-2, ilk ayette
+// "رَبِّكَ" yerine "رَبَّكَ" (aynı hafızın başka ayetinden doğal ses).
 import { readFileSync } from 'node:fs'
 import { cacheTilawa, launch, micPermission } from './e2e-env.mjs'
 
@@ -77,6 +78,7 @@ const marks = () =>
           const c = s.className
           if (c.includes('decoration-wavy')) return 'A'
           if (c.includes('text-error')) return 'Y'
+          if (c.includes('outline-dashed')) return 'Ş'
           if (c.includes('warning')) return 'E'
           if (c.includes('text-info')) return 'T'
           if (c.includes('text-highlighted')) return '.'
@@ -116,15 +118,23 @@ async function finish() {
   await page.getByRole('button', { name: 'Tekrar oku' }).waitFor({ timeout: 30000 })
 }
 const fatiha = (fromAyah, toAyah) => ({ surah: 1, fromAyah, toAyah })
+const ala = { surah: 87, fromAyah: 1, toAyah: 2 }
 
 // Birbirinden bağımsız üç bölüm, ayrı süreçlerde koşabilir: PART=1 (0-2), PART=2 (3-5), PART=3 (6, model inmez, birkaç
-// saniye). Boşsa hepsi. 1 ve 2 ~35 MB indirir: tilawa.dev yavaşsa aynı anda koşma, 240 sn'lik bekleme aşılabilir.
+// saniye). Boşsa hepsi. 1 ve 2 ~47 MB indirir: tilawa.dev yavaşsa aynı anda koşma, 240 sn'lik bekleme aşılabilir.
 const part = process.env.PART
 async function part1() {
   // 0. Ekran kilidi, mikrofon kesintisi, boş oturum.
   await home({ 'ezber:last': fatiha(1, 7) })
+  await page.evaluate(() => caches.open('tilawa-models')) // Tilawa 2.x'ten kalan önbellek
   await page.getByRole('button', { name: 'Okumaya başla' }).click()
   await page.getByRole('button', { name: 'Bitir' }).waitFor({ timeout: 240000 })
+  const kept = await page.evaluate(() => caches.keys())
+  check(
+    'eski model önbelleği silinir, yenisi kalır',
+    !kept.includes('tilawa-models') && kept.includes('tilawa-models-v6'),
+    kept.join(', '),
+  )
   const wake = () => page.evaluate(() => window.__wake)
   check('okurken ekran açık tutulur', (await wake()).held === 1, JSON.stringify(await wake()))
   // prepareMicrophone() bağlamı getUserMedia'dan önce açar: ilk bağlam uygulamanınki.
@@ -142,7 +152,7 @@ async function part1() {
   check('okunmayan oturum geçmişe yazılmaz', hist === 0, String(hist))
 
   // 1. Telaffuz ayarı: anahtar kapsam seçimini açar, seçim saklanır.
-  await home({ 'ezber:last': fatiha(2, 2) })
+  await home({ 'ezber:last': ala })
   check('kapsam seçimi anahtar kapalıyken gizli', (await page.getByText('Telaffuz kapsamı').count()) === 0)
   await page.getByRole('switch', { name: 'Telaffuz denetimi' }).click()
   await page.getByText('Telaffuz kapsamı').waitFor()
@@ -154,17 +164,17 @@ async function part1() {
   check('telaffuz ayarı saklandı', stored[0] === 'true' && stored[1] === 'letters', stored.join(' / '))
 
   // 2. Hareke hatası: kelime mavi, dokununca açıklama, sonuçta not; puan değişmez.
-  await recite(vowelWav, 9, async () =>
+  await recite(vowelWav, 18, async () =>
     check('okuma sırasında açıklamada Telaffuz var', await page.getByText('Telaffuz (dokun)').isVisible()),
   )
   await finish()
   const m2 = await marks()
-  check('hareke: ilk kelime telaffuz işaretli', m2[0] === 'T...', m2.join(' '))
+  check('hareke: yalnız 1. ayetin 3. kelimesi telaffuz işaretli', m2.join(' ') === '..T. ...', m2.join(' '))
   const s2 = await summary()
-  check('hareke: 4/4 doğru, 0 hata, 1 not', /4\/4 kelime doğru · 0 hata · 1 telaffuz notu/.test(s2), s2)
+  check('hareke: 7/7 doğru, 0 hata, 1 not', /7\/7 kelime doğru · 0 hata · 1 telaffuz notu/.test(s2), s2)
   await page.locator('[data-ayah] button[data-word]').first().click()
   const tip = await page.locator('[data-test="word-info"]').innerText()
-  check('kelimeye dokununca açıklama', /Hareke · ötre yerine fetha/.test(tip), tip.replace(/\s+/g, ' '))
+  check('kelimeye dokununca açıklama', /Hareke · kesra yerine fetha/.test(tip), tip.replace(/\s+/g, ' '))
   await page.keyboard.press('Escape')
   const policy = await page.evaluate(() => window.__ezberEvents.filter((e) => e.type === 'checker').map((e) => e.errorClass))
   check(
@@ -228,8 +238,8 @@ async function part2() {
   })
   check('114 sure metni önbellekte', texts === 114, String(texts))
   // ORT çalışma zamanı ilk kez worker etkinken yüklenince önbelleğe girer: çevrimiçi kısa bir okuma.
-  await home({ 'ezber:last': fatiha(2, 2) })
-  await recite(vowelWav, 6)
+  await home({ 'ezber:last': ala })
+  await recite(vowelWav, 18)
   await finish()
   const ort = await page.evaluate(async () => (await (await caches.open('ezber-ort')).keys()).map((r) => r.url.split('/').pop()))
   check(

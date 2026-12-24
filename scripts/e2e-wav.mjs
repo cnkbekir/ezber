@@ -80,6 +80,7 @@ const marks = await page.evaluate(() =>
         const c = s.className
         if (c.includes('decoration-wavy')) return 'A' // atlandı
         if (c.includes('text-error')) return 'Y' // yanlış
+        if (c.includes('outline-dashed')) return 'Ş' // emin değil (doubt)
         if (c.includes('warning')) return 'E' // eksik (due)
         if (c.includes('text-info')) return 'T' // telaffuz notu
         if (c.includes('text-highlighted')) return '.'

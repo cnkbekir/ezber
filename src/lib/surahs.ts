@@ -1,5 +1,5 @@
 // Ezber Kontrol sure listesi: Türkçe ad (Diyanet yazımı) ve ayet sayısı.
-// Ayet sayıları Tilawa referansından (ref-v3.json) üretildi; toplam 6236 (progress.test.ts denetler).
+// Ayet sayıları Tilawa referansından üretildi; toplam 6236 (progress.test.ts denetler).
 export interface SurahInfo {
   no: number
   name: string

@@ -20,6 +20,8 @@ defineEmits<{ home: [] }>()
                 Yanlış okunan kelime <span class="text-error font-medium">kırmızı</span>, atlanan kelime
                 <span class="text-error underline decoration-wavy">dalgalı çizgili</span> görünür. Geçtiğiniz ama henüz
                 kesinleşmemiş eksikler <span class="text-warning font-medium">sarı</span> yanar; geri dönüp okursanız kalkar.
+                Motorun hata duyup kesinleştiremediği kelimeler "emin değil" diye işaretlenir ve puanı değiştirmez; onları
+                kendiniz kontrol edin.
               </li>
               <li>
                 <b>Telaffuz denetimi</b>ni açarsanız hareke, harf, şedde, med ve tecvid notları
@@ -30,7 +32,7 @@ defineEmits<{ home: [] }>()
             </ol>
             <p>
               Tanıma, <ULink to="https://tilawa.dev" target="_blank" class="text-primary">Tilawa</ULink> açık kaynak motoruyla
-              tamamen tarayıcınızda çalışır; sesiniz hiçbir sunucuya gönderilmez. Ses modeli (~35 MB) ilk açılışta indirilir ve
+              tamamen tarayıcınızda çalışır; sesiniz hiçbir sunucuya gönderilmez. Ses modeli (~47 MB) ilk açılışta indirilir ve
               tarayıcıda saklanır.
             </p>
             <p>
