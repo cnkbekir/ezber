@@ -113,9 +113,16 @@ Aynı sesler iki motor sürümünde koşulur, işaretleri uygulamanın kendi `pr
 | Telaffuz: temiz eşlerde haksız not                    | 75           | 27                   |
 | Kelimenin açılması, okunuşunun bitişine göre (medyan) | −0,80 sn     | −0,55 sn             |
 
-"Emin değil" sınırı dev setine bakılarak seçildi, held ile doğrulandı: sınırın üstünde kalan dev'de 29 doğru, 5 haksız; held'de
-13 doğru, 6 haksız. Telaffuz satırları ayrı bir kelime çifti setiyle (126 çift) ölçüldü; onları üreten betik repoda yok. İşlemci 4 kat
+"Emin değil" sınırı dev setine bakılarak seçildi, held ile doğrulandı: sınırın üstünde kalan dev'de (stüdyo ve telefon benzeri ses)
+29 haklı, 5 haksız; held'de 13 haklı, 6 haksız. Telaffuz satırları ayrı bir kelime çifti setiyle (126 çift) ölçüldü; onları üreten betik repoda yok ([#4](https://github.com/cnkbekir/ezber/issues/4)). İşlemci 4 kat
 yavaşlatılınca Telaffuz Modu ana iş parçacığını zamanın ~%65'inde meşgul eder (2.5.1'de ~%40), oturum ~2 sn geç biter.
+
+## Bilinen eksikler
+
+- 3.0.0 gerçek telefonda ve hafız olmayan birinin sesiyle denenmedi: [#1](https://github.com/cnkbekir/ezber/issues/1)
+- Doğru okunan yerde seyrek haksız hata ve "emin değil": [#2](https://github.com/cnkbekir/ezber/issues/2)
+- Telaffuz denetimi yavaş cihazda ekranı kısa süreli dondurabilir: [#3](https://github.com/cnkbekir/ezber/issues/3)
+- Telaffuz ölçümü yinelenemiyor, yapay "الحمدَ" kesiti kaçıyor: [#4](https://github.com/cnkbekir/ezber/issues/4)
 
 ## Lisanslar
 
